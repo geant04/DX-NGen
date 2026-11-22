@@ -9,6 +9,9 @@
 #define SWAPCHAIN_COUNT 2
 #define CLUSTERS_LIMIT 2048
 #define MAX_LIGHTS_IN_CLUSTER 128
+#define VOLUMETRICS_LIMIT 1
+#define NUM_OBJECTS 0
+#define NUM_LIGHTS 64
 
 namespace Gfx
 {
@@ -70,6 +73,7 @@ namespace Gfx
 		unsigned int textureId;
 		unsigned int width;
 		unsigned int height;
+		unsigned int depth = 1;
 	};
 
 	struct RenderTarget
@@ -123,13 +127,35 @@ namespace Gfx
 		int maxSize = 0;
 	};
 
+	struct VolumetricGpuData
+	{
+		XMFLOAT3 worldPosition = { -2.0f, -2.0f, -2.0f };
+		XMFLOAT3 scaleDims = {  2.0f,  2.0f,  2.0f };
+	};
+
+	struct VolumetricInfo
+	{
+		uint32_t width;
+		uint32_t height;
+		uint32_t depth;
+
+		XMFLOAT3 worldOrigin;
+
+		Gfx::Texture* densityTexture;
+		Gfx::Texture* accumulationTexture;
+		Gfx::Buffer* gpuDataBuffer; // in the future, it would make sense to have a global volumetrics buffer
+	};
+
 	struct RenderableObject
 	{
 		Transform transform = {};
 		Mesh* mesh;
 		uint32_t materialId = 0;
-		uint32_t globalIdx = 0;
+		bool isOpaque = false;
 		bool isShadowCaster = false;
+		bool isVolumetric = false;
+
+		VolumetricInfo volumetricInfo = {};
 	};
 
 	struct PointLight
@@ -137,23 +163,18 @@ namespace Gfx
 		XMFLOAT3 worldPosition = {};
 		float squaredRadius = 0.0f;
 		XMFLOAT3 color = {};
-		uint32_t globalIdx = 0; 
-		// globalIdx could be inherited from a Resource struct of some sort
-		// globalIdx is required to exist as a member var becausee of our AddToResourceBuffer funcs
 	};
 
 	struct Cluster
 	{
 		int lightIndices[MAX_LIGHTS_IN_CLUSTER];
 		int numLights = 0;
-		uint32_t globalIdx = 0;
 	};
 
 	struct ClusterBBOX
 	{
 		XMFLOAT3 min;
 		XMFLOAT3 max;
-		uint32_t globalIdx;
 	};
 
 	struct Resources
@@ -223,10 +244,14 @@ namespace Gfx
 
 		// It's probably worth adding some "scene-loading" feature at some point,
 		// but if you want the true shabang, render: 2000000# of renderableObjects
-		ResourceBuffer<RenderableObject, 1000000> renderableObjects;
-		ResourceBuffer<PointLight, 1024> pointLights;
+		// Stress scene params:
+		// RenderableObjects: 1000000
+		// PointLights: 1024
+		ResourceBuffer<RenderableObject, NUM_OBJECTS + 3> renderableObjects;
+		ResourceBuffer<PointLight, NUM_LIGHTS> pointLights;
 		ResourceBuffer<Cluster, CLUSTERS_LIMIT> pointLightClusters;
 		ResourceBuffer<ClusterBBOX, CLUSTERS_LIMIT> debugClusterBBOX;
+		ResourceBuffer<VolumetricGpuData, 10> volumetrics;
 
 		uint32_t textureCount = 0;
 		uint32_t bufferCount = 0;
@@ -260,9 +285,13 @@ namespace Gfx
 	// General purpose resource creation functions
 	void CreateSwapChainRTVs( ComPtr<ID3D12Device> device, ComPtr<IDXGISwapChain4> swapChain, Resources* resources, uint32_t frameCount );
 
+	bool CreateReadTexture( ComPtr<ID3D12Device> device, Texture* texture, Resources* resources, uint32_t width, uint32_t height, uint32_t depth, DXGI_FORMAT format, uint32_t mips );
+
 	bool CreateReadTexture( ComPtr<ID3D12Device> device, Texture* texture, Resources* resources, uint32_t width, uint32_t height, DXGI_FORMAT format, uint32_t mips );
 
 	bool CreateRTV( ComPtr<ID3D12Device> device, Texture* texture, Resources* resources, uint32_t width, uint32_t height, DXGI_FORMAT format, uint32_t mips );
+
+	bool CreateRWTexture( ComPtr<ID3D12Device> device, Texture* texture, Resources* resources, uint32_t width, uint32_t height, uint32_t depth, DXGI_FORMAT format, uint32_t mips );
 
 	bool CreateRWTexture( ComPtr<ID3D12Device> device, Texture* texture, Resources* resources, uint32_t width, uint32_t height, DXGI_FORMAT format, uint32_t mips );
 
@@ -289,9 +318,6 @@ namespace Gfx
 	template<typename T, int size>
 	T* AddToResourceBuffer( ResourceBuffer<T, size>* resourceBuffer )
 	{
-		uint32_t globalIdx = resourceBuffer->count;
-		resourceBuffer->buffer[globalIdx].globalIdx = globalIdx;
-
 		return &resourceBuffer->buffer[resourceBuffer->count++];
 	}
 

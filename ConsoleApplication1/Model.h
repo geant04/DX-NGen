@@ -60,11 +60,15 @@ struct Transform
 	}
 };
 
+struct TransformData
+{
+	XMFLOAT4X4 model;
+	// todo: add XMFLOAT3 for min/max bounds
+};
+
 struct Model
 {
 	Transform transform = {};
 
 	Mesh* mesh;
 };
-
-void LoadModel( const char* filePath, Model* model );

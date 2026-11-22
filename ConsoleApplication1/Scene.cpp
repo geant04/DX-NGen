@@ -1,5 +1,6 @@
 #include "Scene.h"
 #include "RenderBackend.h"
+#include "Volumetrics.h"
 #include <iostream>
 #include <random>
 
@@ -14,20 +15,21 @@ void BuildScene( MinimalDXApp* app )
 	floor->mesh = resources.globalTestCubeMesh;
 	floor->transform.Scale( { 500.0f, 0.5f, 500.0f } );
 	floor->transform.Translate( { 0.0f, -0.75f, 0.0f } );
+	floor->isOpaque = true;
 	floor->isShadowCaster = false;
 	sceneObjects.push_back(floor);
 
 	Gfx::RenderableObject* testCube = Gfx::AddToResourceBuffer( &resources.renderableObjects );
-
 	{
 		testCube->mesh = resources.globalTestCubeMesh;
 		testCube->transform.Scale( { 2.0f, 2.5f, 2.0f } );
 		testCube->transform.Translate( { 0.0f, 1.5f, 0.0f } );
 		testCube->isShadowCaster = true;
+		testCube->isOpaque = true;
 		sceneObjects.push_back(testCube);
 	}
 
-	const unsigned int numTestObjects = ( resources.renderableObjects.maxSize - 2 > 0 ) ? resources.renderableObjects.maxSize - 2 : 0u;
+	const unsigned int numTestObjects = ( resources.renderableObjects.maxSize - 3 > 0 ) ? resources.renderableObjects.maxSize - 3 : 0u;
 	std::mt19937 randomGenerator( 0xC0FFEEu );
 	std::uniform_real_distribution<float> positionDistribution( -250.0f, 250.0f );
 	std::uniform_real_distribution<float> positionYDistribution( -1.0f, 2.0f );
@@ -53,7 +55,21 @@ void BuildScene( MinimalDXApp* app )
 		testCube->transform.Scale( { scaleX, scaleY, scaleZ } );
 		testCube->transform.Translate( { randomXPos, randomYPos + 0.5f * scaleY, randomZPos } );
 		testCube->isShadowCaster = true;
+		testCube->isOpaque = true;
 		sceneObjects.push_back(testCube);
+	}
+
+	// Prepare some volumetrics stuff here
+	{
+		Gfx::RenderableObject* volumeTestCube = Gfx::AddToResourceBuffer( &resources.renderableObjects );
+		volumeTestCube->mesh = resources.globalTestCubeMesh;
+		volumeTestCube->transform.Scale( { 100.0f, 30.0f, 100.0f } );
+		volumeTestCube->transform.Translate( { 0.0f, 15.0f, 0.0f } );
+		volumeTestCube->isVolumetric = true;
+		sceneObjects.push_back( volumeTestCube );
+
+		// For a simple proof of concept, hook just one volumetric 3D texture to this cube
+		BuildVolumetrics( app, volumeTestCube );
 	}
 }
 
@@ -82,14 +98,15 @@ void UploadSceneMeshes( MinimalDXApp* app, std::vector<Gfx::RenderableObject*>& 
 		}
 		// Upload transforms
 		{
-			scene->transforms.push_back( renderableObject->transform );
+			scene->transforms.push_back( { renderableObject->transform.model } );
 			scene->transformCount++;
 		}
 	}
 	
 	// Debug messages are helpful for the soul.
 	std::cout << "Meshes uploaded: " << uniqueMeshCount << std::endl;
-	std::cout << "Transforms: " << scene->transformCount << std::endl;
+	std::cout << "Opaque transforms: " << scene->transformCount << std::endl;
+	std::cout << "Volume transforms: " << scene->transformCount << std::endl;
 
 	if ( scene->vertices.empty() || scene->transforms.empty() )
 	{
@@ -112,9 +129,9 @@ void UploadSceneMeshes( MinimalDXApp* app, std::vector<Gfx::RenderableObject*>& 
 	scene->vertexBufferView.StrideInBytes = sizeof(Vertex);
 	scene->vertexBufferView.SizeInBytes = scene->vertexBufferSize;
 
-	scene->transformBufferSize = static_cast<uint32_t>( scene->transformCount * sizeof( Transform ) );
+	Gfx::UploadBufferInfo<TransformData> transformBufferInfo = {};
+	scene->transformBufferSize = static_cast<uint32_t>( scene->transformCount * sizeof( TransformData ) );
 
-	Gfx::UploadBufferInfo<Transform> transformBufferInfo = {};
 	transformBufferInfo.objects = &scene->transforms[0];
 	transformBufferInfo.objectBufferSize = scene->transformBufferSize;
 
@@ -127,8 +144,14 @@ static void PreparePassObjects( Scene* scene, std::vector<Gfx::RenderableObject*
 {
 	for ( Gfx::RenderableObject* renderableObject : sceneObjects )
 	{
-		scene->opaquePass.objects.push_back( renderableObject );
-
+		if ( renderableObject->isOpaque )
+		{
+			scene->opaquePass.objects.push_back( renderableObject );
+		}
+		if ( renderableObject->isVolumetric )
+		{
+			scene->transparentPass.objects.push_back( renderableObject );
+		}
 		if ( renderableObject->isShadowCaster )
 		{
 			scene->shadowPass.objects.push_back( renderableObject );
@@ -144,13 +167,8 @@ static void PrepareBatchesForPass( Scene* scene, Pass* pass )
 	batchCount = 0;
 
 	// This assumes that meshes and materials are already pre-sorted.
-	pass->batchIds.resize( scene->transforms.size(), NULL_BATCH_ID );
-
-	bool isSpecialDebugCase = false;
-	if ( pass->objects.size() != scene->transforms.size() )
-	{
-		isSpecialDebugCase = true;
-	}
+	// Will have passes already sorted (with exception of shadows)
+	pass->batchIds.resize( pass->objects.size(), NULL_BATCH_ID );
 
 	for ( unsigned int i = 0; i < pass->objects.size(); i++ )
 	{
@@ -180,7 +198,8 @@ static void PrepareBatchesForPass( Scene* scene, Pass* pass )
 			pass->batches[pass->batchCount - 1].count++;
 		}
 
-		pass->batchIds[obj->globalIdx] = ( batchCount - 1 );
+		uint32_t globalIdx = static_cast<uint32_t>( obj - pass->objects[0] );
+		pass->batchIds[globalIdx] = ( batchCount - 1 );
 	}
 
 	if constexpr ( DEBUG_BATCH_ID_VECTOR )
@@ -194,7 +213,7 @@ static void PrepareBatchesForPass( Scene* scene, Pass* pass )
 	}
 }
 
-static void PrepareSceneIndirectDraw( MinimalDXApp* app, Pass* pass, bool isShadow )
+static void PrepareSceneIndirectDraw( MinimalDXApp* app, Pass* pass, bool isShadow, bool isCulled )
 {	
 	std::vector<IndirectCommand>& commands = pass->commands;
 	commands.resize( pass->batchCount );
@@ -214,7 +233,7 @@ static void PrepareSceneIndirectDraw( MinimalDXApp* app, Pass* pass, bool isShad
 	{
 		IndirectBatch* batch = &pass->batches[batchIdx];
 
-		commands[batchIdx].drawArgs.InstanceCount = 0; // Instance count is populated during CS_Cull
+		commands[batchIdx].drawArgs.InstanceCount = isCulled ? 0 : batch->count; // Instance count is populated during CS_Cull
 		commands[batchIdx].drawArgs.StartInstanceLocation = batch->first;
 		commands[batchIdx].drawArgs.StartVertexLocation = batch->mesh->vertexOffset;
 		commands[batchIdx].drawArgs.VertexCountPerInstance = batch->mesh->vertexCount;
@@ -229,57 +248,50 @@ static void PrepareSceneIndirectDraw( MinimalDXApp* app, Pass* pass, bool isShad
 	Gfx::Buffer*& indirectCommandBuffer = pass->indirectCommandBuffer;
 	indirectCommandBuffer = Gfx::AddBuffer( &app->resources );
 
-	Gfx::UploadBufferInfo<IndirectCommand> commandBufferInfo = {};
-	commandBufferInfo.buffer = indirectCommandBuffer->resource;
-	commandBufferInfo.bufferUpload = indirectCommandBuffer->upload;
-	commandBufferInfo.objects = &pass->commands[0];
-	commandBufferInfo.objectBufferSize = static_cast<uint32_t>( pass->batchCount * sizeof( IndirectCommand ) );
-
-	Gfx::UploadBuffer( app, 
-		&commandBufferInfo, 
-		D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT, 
+	Gfx::UploadBuffer( 
+		app, 
+		indirectCommandBuffer,
+		&pass->commands, 
+		D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT,
 		D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS );
-	indirectCommandBuffer->resource = commandBufferInfo.buffer;
-	indirectCommandBuffer->upload = commandBufferInfo.bufferUpload;
-
+	Gfx::CreateUAVBuffer( app->device, indirectCommandBuffer, &app->resources );
+	// Gfx::CreateSRVBuffer( app->device, indirectCommandBuffer, &app->resources );
+	
 	// Prepare index offsets used for finding the transform of visible instance geometry
 	// This works such that: offsetIdx[0, 1, 2, 4, ... ]
 	// Then, access by transforms[offsetIdx[instanceId]]; to get the transform matrix
 	// This assumes that everything is properly sorted. and that my logic works. Woop.
-	if ( app->scene.transformCount != pass->batchIds.size() )
+	// ^^ model above assumed we only had one pass, but now with volumetrics, we'll need another pass
+	// So now, we need to have some form of knowledge of a "pass index" used for indexing into opaque/transparencies properly
+	const unsigned int numTransforms = pass->objects.size();
+
+	if ( numTransforms != pass->batchIds.size() )
 	{
-		std::cout << "ERROR: global transform count != pass's batchID vector size! This won't map properly." << std::endl;
+		std::cout << "ERROR: pass's transform count != pass's batchID vector size! This won't map properly." << std::endl;
 		return;
 	}
 
-	const unsigned int numTransforms = app->scene.transformCount;
 	Gfx::Buffer*& transformIndexOffsets = pass->transformIndexOffsets;
-	Gfx::Buffer*& transformBatchIds = pass->transformBatchIds;
 	transformIndexOffsets = Gfx::AddBuffer( &app->resources );
+
+	Gfx::UploadBuffer( 
+		app, 
+		transformIndexOffsets,
+		&pass->batchIds, 
+		D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+		D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS );
+	Gfx::CreateUAVBuffer( app->device, transformIndexOffsets, &app->resources );
+	Gfx::CreateSRVBuffer( app->device, transformIndexOffsets, &app->resources );
+
+	Gfx::Buffer*& transformBatchIds = pass->transformBatchIds;
 	transformBatchIds = Gfx::AddBuffer( &app->resources );
 
-	Gfx::UploadBufferInfo<uint32_t> transformIndexBufferInfo = {};
-	transformIndexBufferInfo.buffer = transformIndexOffsets->resource;
-	transformIndexBufferInfo.bufferUpload = transformIndexOffsets->upload;
-	transformIndexBufferInfo.objects = &pass->batchIds[0];
-	transformIndexBufferInfo.objectBufferSize = static_cast<uint32_t>( numTransforms * sizeof( uint32_t ) );
-
-	Gfx::UploadBuffer( app, 
-		&transformIndexBufferInfo, 
-		D3D12_RESOURCE_STATE_UNORDERED_ACCESS, 
-		D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS );
-	transformIndexOffsets->resource = transformIndexBufferInfo.buffer;
-	transformIndexOffsets->upload = transformIndexBufferInfo.bufferUpload;
-
-	Gfx::UploadBufferInfo<uint32_t> batchIdBufferInfo = {};
-	batchIdBufferInfo.buffer = transformBatchIds->resource;
-	batchIdBufferInfo.bufferUpload = transformBatchIds->upload;
-	batchIdBufferInfo.objects = &pass->batchIds[0];
-	batchIdBufferInfo.objectBufferSize = static_cast<uint32_t>( numTransforms * sizeof( uint32_t ) );
-
-	Gfx::UploadBuffer( app, &batchIdBufferInfo, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE );
-	transformBatchIds->resource = batchIdBufferInfo.buffer;
-	transformBatchIds->upload = batchIdBufferInfo.bufferUpload;
+	Gfx::UploadBuffer( 
+		app, 
+		transformBatchIds,
+		&pass->batchIds, 
+		D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE );
+	Gfx::CreateSRVBuffer( app->device, transformBatchIds, &app->resources );
 
 	if ( isShadow )
 	{
@@ -299,14 +311,30 @@ static void PrepareScenePointLights( MinimalDXApp* app )
 
 	std::mt19937 randomGenerator( 0xC0FFEEu );
 
-	float halfScaleX = 200.0f;
+	float halfScaleX = 50.0f;
 	float yMax = 10.0f;
 
 	std::uniform_real_distribution<float> positionDistribution( -halfScaleX, halfScaleX );
 	std::uniform_real_distribution<float> positionYDistribution( 0.0f, yMax );
 	const float squaredRadius = 400.0f;
 
-	for ( unsigned int i = 0; i < numLights; i++ )
+	if ( numLights > 0 )
+	{
+		float randomR = positionDistribution( randomGenerator );
+		float randomG = positionDistribution( randomGenerator );
+		float randomB = positionDistribution( randomGenerator );
+
+		float normalizedR = 1.0f * ( ( randomR / halfScaleX ) + 1.0f ) * 0.5f;
+		float normalizedG = 1.0f * ( ( randomG / halfScaleX ) + 1.0f ) * 0.5f;
+		float normalizedB = 1.0f * ( ( randomB / halfScaleX ) + 1.0f ) * 0.5f;
+
+		Gfx::PointLight* pointLight = Gfx::AddToResourceBuffer( &resources.pointLights );
+		XMStoreFloat3( &pointLight->worldPosition, { -3.0f, 4.0f, -3.0f } );
+		XMStoreFloat3( &pointLight->color, { normalizedR, normalizedG, normalizedB } );
+		pointLight->squaredRadius = squaredRadius;
+	}
+
+	for ( unsigned int i = 1; i < numLights; i++ )
 	{
 		float randomXPos = positionDistribution( randomGenerator );
 		float randomYPos = positionYDistribution( randomGenerator );
@@ -414,13 +442,20 @@ void PrepareScene( MinimalDXApp* app )
 	PreparePassObjects( scene, sceneObjects );
 	PrepareBatchesForPass( scene, &scene->opaquePass );
 	PrepareBatchesForPass( scene, &scene->shadowPass );
-	PrepareSceneIndirectDraw( app, &scene->opaquePass, false );
-	PrepareSceneIndirectDraw( app, &scene->shadowPass, true );
+	PrepareBatchesForPass( scene, &scene->transparentPass );
+	PrepareSceneIndirectDraw( app, &scene->opaquePass, false, true );
+	PrepareSceneIndirectDraw( app, &scene->shadowPass, true, true );
+	PrepareSceneIndirectDraw( app, &scene->transparentPass, false, false );
 
 	// Assign final pass details
 	{
 		scene->opaquePass.camera = &app->cameraData;
+		scene->transparentPass.camera = &app->cameraData;
 		scene->shadowPass.camera = &app->shadowCameraData;
+
+		scene->opaquePass.id = 0;
+		scene->shadowPass.id = 1;
+		scene->transparentPass.id = 2;
 	}
 
 	PrepareScenePointLights( app );

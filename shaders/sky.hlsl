@@ -39,6 +39,8 @@ float4 PSMain(PSInput input) : SV_TARGET
 
 	skyColor += sunColor * sunGlow * 0.25f;
 	skyColor += sunColor * sunDisc * 4.0f;
+	
+	skyColor = lerp( float3( 1.0f, 1.0f, 1.0f), skyColor, saturate( abs( 2.0f * viewDirection.y ) ) );
 
 	return float4( skyColor, 1.0f );
 }

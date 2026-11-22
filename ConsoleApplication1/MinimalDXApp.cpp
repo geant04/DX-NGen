@@ -471,7 +471,11 @@ void MinimalDXApp::Render()
 					if ( drawTask->pass )
 					{
 						model = XMMatrixIdentity();
-						cb->numTransforms = drawTask->pass->batchIds.size();
+						// temp hack!!! we love temporary hacks!!
+						if ( drawTask->pass->id == 0 )
+						{
+							cb->numTransforms = drawTask->pass->objects.size();
+						}
 						cb->numLights = resources.pointLights.count;
 						
 						XMStoreUInt3( &cb->clusterDims, { 
@@ -492,12 +496,14 @@ void MinimalDXApp::Render()
 					const XMMATRIX lightModelViewProj = model * shadowCameraData.viewProj;
 					const XMMATRIX viewProjInverse = ( XMMatrixInverse( nullptr, viewProj ) );
 					const XMMATRIX projInverse = XMMatrixInverse( nullptr, camera->proj );
+					const XMMATRIX viewInverse = XMMatrixInverse( nullptr, camera->view );
 
 					XMStoreFloat4x4( &cb->modelViewProj, modelViewProj );
 					XMStoreFloat4x4( &cb->viewProjInverse, viewProjInverse );
 					XMStoreFloat4x4( &cb->lightViewProj, lightModelViewProj );
 					XMStoreFloat4x4( &cb->projInverse, projInverse );
 					XMStoreFloat4x4( &cb->view, camera->view );
+					XMStoreFloat4x4( &cb->viewInverse, viewInverse );
 					XMStoreFloat3( &cb->sunDirection, sunDirection );
 				}
 			}

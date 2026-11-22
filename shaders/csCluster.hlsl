@@ -1,4 +1,5 @@
 #include "CommonBuffers.hlsli"
+#include "CommonUtil.hlsli"
 
 StructuredBuffer<PointLight> pointLights : register(t0, space1);
 RWStructuredBuffer<Cluster> clusters : register(u0, space1);
@@ -18,24 +19,6 @@ struct ClusterData
 	float2 minUV;
 	float2 maxUV;
 };
-
-// 2.0f * (1.0f - y) - 1.0f
-// 2.0f - 2.0f * y - 1.0f
-// 1.0f - 2.0f * y
-
-float normalizedDepthToViewZ( float value )
-{
-	return ( 1000.0f - 0.1f ) * value + 0.1f;
-}
-
-float3 uvToViewRay( float2 uv )
-{
-	float3 ndc = float3( 2.0f * uv.x - 1.0f, 1.0f - 2.0f * uv.y, 1.0f );
-	float4 viewPos = mul( data.projInverse, float4( ndc, 1.0f ) );
-	viewPos.xyz /= viewPos.w;
-	viewPos.xyz /= viewPos.z; // convert to -tan(fovY/2) * aspect, +tan(fovY/2) * aspect in X at (0,0), (1, 0)?
-	return viewPos.xyz;
-}
 
 bool isLightInCluster( in ClusterBBOX bbox, in PointLight pointLight )
 {
@@ -77,40 +60,7 @@ void cs_main( uint3 dtid : SV_DispatchThreadID )
 	clusters[clusterId].numLights = 0;
 	uint numLights = 0;
 	
-	float invClusterDimsX = 1.0f / float( numClustersX );
-	float invClusterDimsY = 1.0f / float( numClustersY );
-	float invClusterDimsZ = 1.0f / float( numClustersZ );
-		
-	float2 uvMin = float2( dtid.x, dtid.y ) / float2( numClustersX, numClustersY );
-	float2 uvMax = ( float2( dtid.x, dtid.y ) + 1.0f ) / float2( numClustersX, numClustersY );
-	
-	float3 viewRays[4];
-	viewRays[0] = uvToViewRay( float2( uvMin.x, uvMin.y ) );
-	viewRays[1] = uvToViewRay( float2( uvMax.x, uvMin.y ) );
-	viewRays[2] = uvToViewRay( float2( uvMin.x, uvMax.y ) );
-	viewRays[3] = uvToViewRay( float2( uvMax.x, uvMax.y ) );
-	
-	// https://www.aortiz.me/2018/12/21/CG.html
-	float slicePortionNear = float( dtid.z ) * invClusterDimsZ;
-	float slicePortionFar = float( dtid.z + 1 ) * invClusterDimsZ;
-	const float near = 0.1f;
-	const float far = 1000.0f;
-	
-	float nearZ = near * pow( far / near, slicePortionNear );
-	float farZ = near * pow( far / near, slicePortionFar );
-	
-	ClusterBBOX bbox;
-	bbox.max = float3( -1e30, -1e30, -1e30 );
-	bbox.min = -bbox.max;
-	
-	for ( uint i = 0; i < 4; i++ )
-	{
-		float3 minPoint = viewRays[i] * nearZ; // 0.01f * -tan(fovY/2) * aspect at uv(0, 0)
-		float3 maxPoint = viewRays[i] * farZ; // 1000.0f * -tan(fovY/2) * aspect at uv(0, 0)
-		
-		bbox.min = min( bbox.min, min( minPoint, maxPoint ) );
-		bbox.max = max( bbox.max, max( minPoint, maxPoint ) );
-	}
+	ClusterBBOX bbox = GetClusterBBOX( dtid, data.projInverse, data.clusterDims, NEAR_Z, FAR_Z );
 	
 	for ( uint i = 0 ; i < data.numPointLights && numLights < MAX_LIGHTS_IN_CLUSTER; i++ )
 	{	

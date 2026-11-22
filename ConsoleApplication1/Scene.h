@@ -31,15 +31,17 @@ struct Pass
 	IndirectBatch batches[MAX_BATCHES];
 	unsigned int batchCount = 0;
 
-	Gfx::Buffer* indirectCommandBuffer = nullptr;
 	ComPtr<ID3D12CommandSignature> commandSignature;
 
 	std::vector<uint32_t> batchIds = {};
 	Gfx::Buffer* transformIndexOffsets = nullptr;
 	Gfx::Buffer* transformBatchIds = nullptr;
+	Gfx::Buffer* indirectCommandBuffer = nullptr;
 
 	// View information
 	Camera* camera;
+
+	uint32_t id;
 };
 
 struct ClusterParams
@@ -56,6 +58,7 @@ struct Scene
 
 	Pass opaquePass = {};
 	Pass shadowPass = {};
+	Pass transparentPass = {};
 
 	Gfx::Buffer* scenePointLights;
 
@@ -64,6 +67,7 @@ struct Scene
 	ComPtr<ID3D12Resource> vertexBufferUpload = nullptr;
 	D3D12_VERTEX_BUFFER_VIEW vertexBufferView = {};
 
+	// TODO: Need to replace this hardcoded buffer with Gfx::Buffer object
 	ComPtr<ID3D12Resource> transformBuffer = nullptr;
 	ComPtr<ID3D12Resource> transformBufferUpload = nullptr;
 
@@ -72,7 +76,7 @@ struct Scene
 	uint32_t vertexCount = 0;
 	uint32_t vertexBufferSize = 0;
 
-	std::vector<Transform> transforms = {};
+	std::vector<TransformData> transforms = {};
 	uint32_t transformCount = 0;
 	uint32_t transformBufferSize = 0;
 

@@ -189,8 +189,8 @@ void main( uint3 dtid : SV_DispatchThreadID )
 	uint globalIdx = dtid.x + dtid.y * uint( 1.0f / data.invScreenWidth );
 	if ( globalIdx < data.numPointLights )
 	{
-		pointLights[globalIdx].worldPosition.x += 0.3f * sin( data.frameNumber * 0.1f + globalIdx );
-		pointLights[globalIdx].worldPosition.y += 0.3f * cos( data.frameNumber * 0.1f + globalIdx );
-		pointLights[globalIdx].worldPosition.z += 0.3f * cos( data.frameNumber * 0.1f + globalIdx );
+		pointLights[globalIdx].worldPosition.x += 0.01f * sin( data.frameNumber * 0.01f + globalIdx );
+		pointLights[globalIdx].worldPosition.y += 0.01f * cos( data.frameNumber * 0.01f + globalIdx );
+		pointLights[globalIdx].worldPosition.z += 0.01f * cos( data.frameNumber * 0.01f + globalIdx );
 	}
 }

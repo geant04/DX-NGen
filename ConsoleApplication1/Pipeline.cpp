@@ -86,6 +86,17 @@ void CreatePSO( const ComPtr<ID3D12Device> &device, DrawTask* drawTask )
 	psoDesc.RasterizerState = CD3DX12_RASTERIZER_DESC( D3D12_DEFAULT );
 	psoDesc.BlendState = CD3DX12_BLEND_DESC( D3D12_DEFAULT );
 
+	bool isTransparent = drawTask->pass && drawTask->pass->id == 2;
+
+	if ( isTransparent )
+	{
+		psoDesc.RasterizerState.CullMode = D3D12_CULL_MODE_FRONT;
+		psoDesc.BlendState.RenderTarget[0].BlendEnable = true;
+		psoDesc.BlendState.RenderTarget[0].SrcBlend = D3D12_BLEND_SRC_ALPHA;
+		psoDesc.BlendState.RenderTarget[0].DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+		psoDesc.BlendState.RenderTarget[0].BlendOp = D3D12_BLEND_OP_ADD;
+	}
+
 	if ( depthOrStencil )
 	{
 		psoDesc.DSVFormat = drawTask->depthStencilTarget->format;
@@ -97,12 +108,13 @@ void CreatePSO( const ComPtr<ID3D12Device> &device, DrawTask* drawTask )
 		psoDesc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
 
 		D3D12_COMPARISON_FUNC comparisonFunc = D3D12_COMPARISON_FUNC_LESS;
-		//if ( drawTask->pass && !isDepthOnly )
-		//{
-		//	comparisonFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
-		//	psoDesc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
-		//}
 		psoDesc.DepthStencilState.DepthFunc = comparisonFunc;
+
+		//if ( isTransparent )
+		//{
+		//	psoDesc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+		//	// psoDesc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_GREATER;
+		//}
 	}
 	
 	psoDesc.DepthStencilState.StencilEnable = stencilTest;

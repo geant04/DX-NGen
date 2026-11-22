@@ -47,7 +47,12 @@ void main( uint3 dtid : SV_DispatchThreadID )
 	// There's not really an easy way to ignore dtid if we're out of bounds I think. I need to somehow pass in the # of transforms in
 	uint transformId = dtid.x;
 	
-	if ( transformId >= data.numTransforms || transformBatchIds[transformId] == NULL_ID )
+	if ( transformId >= data.numTransforms )
+	{
+		return;
+	}
+	
+	if ( transformBatchIds[transformId] == NULL_ID )
 	{
 		return;
 	}

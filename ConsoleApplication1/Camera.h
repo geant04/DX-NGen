@@ -8,6 +8,7 @@ struct CameraConstants {
 	XMFLOAT4X4 lightViewProj;
 	XMFLOAT4X4 projInverse;
 	XMFLOAT4X4 view;
+	XMFLOAT4X4 viewInverse;
 	XMFLOAT4 cameraPosition;
 	XMFLOAT3 sunDirection;
 	uint32_t frameNumber;

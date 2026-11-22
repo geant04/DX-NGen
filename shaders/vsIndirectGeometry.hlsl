@@ -6,10 +6,7 @@ cbuffer CameraConstants : register(b0)
 }
 
 StructuredBuffer<TransformData> transforms : register(t0, space1);
-
-#if !SHADOW_PASS
 StructuredBuffer<uint> transformIndexOffsets : register(t1, space1);
-#endif
 
 struct VSInput
 {
@@ -36,11 +33,16 @@ VSOutput VSMain( VSInput input, uint instanceId : SV_InstanceID )
 	
 	bool isLimitCulled = false;
 	uint indexOffset = instanceId;
-#if !SHADOW_PASS
 	uint packed = transformIndexOffsets[instanceId];
 	isLimitCulled = ( packed >> 31 ) != 0;
 	indexOffset = packed & 0x7FFFFFFF;
+	
+#if TRANSPARENCY_PASS
+	// Hacky hack.
+	uint numOpaques = 2;
+	indexOffset += numOpaques;
 #endif
+	
 	TransformData transform = transforms[indexOffset];
 	
 	

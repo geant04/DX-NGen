@@ -51,6 +51,9 @@
     <ClCompile Include="TaskSystem.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Volumetrics.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="WinInclude.h">
@@ -107,6 +110,9 @@
     <ClInclude Include="TaskSystem.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Volumetrics.h">
+      <Filter>Shaders</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="..\shaders\Common.hlsli">
@@ -143,5 +149,8 @@
     <None Include="..\shaders\csMemSetZero.hlsl" />
     <None Include="..\shaders\vsIndirectGeometryShadows.hlsl" />
     <None Include="..\shaders\csCluster.hlsl" />
+    <None Include="..\shaders\CommonUtil.hlsli" />
+    <None Include="..\shaders\csVolumetrics.hlsl" />
+    <None Include="..\shaders\psDebugVolumetrics.hlsli" />
   </ItemGroup>
 </Project>

@@ -164,6 +164,7 @@ namespace Gfx
 
 		if ( heap->handleIndex + descriptorCount > heap->capacity )
 		{
+			std::cout << "ERROR: HIT MAX SHADER RESOURCE DESCRIPTOR COUNT!" << std::endl;
 			return false;
 		}
 
@@ -213,6 +214,7 @@ namespace Gfx
 			{
 				if ( readTexture == nullptr || !readTexture->srv.IsValid() )
 				{
+					std::cout << "ERROR: TRIED TO PREPARE SRV TEXTURE BINDING BUT SRV NOT MADE!" << std::endl;
 					return false;
 				}
 				readDescriptorIndices.push_back( { readTexture->srv.index } );
@@ -222,6 +224,7 @@ namespace Gfx
 			{
 				if ( readWriteTexture == nullptr || !readWriteTexture->uav.IsValid() )
 				{
+					std::cout << "ERROR: TRIED TO PREPARE UAV TEXTURE BINDING BUT UAV NOT MADE!" << std::endl;
 					return false;
 				}
 				readWriteDescriptorIndices.push_back( { readWriteTexture->uav.index } );
@@ -231,6 +234,7 @@ namespace Gfx
 			{
 				if ( buffer == nullptr || !buffer->srv.IsValid() )
 				{
+					std::cout << "ERROR: TRIED TO PREPARE SRV BUFFER BINDING BUT SRV NOT MADE!" << std::endl;
 					return false;
 
 				}
@@ -241,6 +245,7 @@ namespace Gfx
 			{
 				if ( buffer == nullptr || !buffer->uav.IsValid() )
 				{
+					std::cout << "ERROR: TRIED TO PREPARE UAV BUFFER BINDING BUT UAV NOT MADE!" << std::endl;
 					return false;
 
 				}
@@ -251,6 +256,7 @@ namespace Gfx
 			{
 				if ( buffer == nullptr || !buffer->cbv.IsValid() )
 				{
+					std::cout << "ERROR: TRIED TO PREPARE CBV BUFFER BINDING BUT CBV NOT MADE!" << std::endl;
 					return false;
 				}
 				constantBufferDescriptorIndices.push_back( { buffer->cbv.index } );
@@ -342,6 +348,11 @@ namespace Gfx
 			computeTask->initResources.csAssetName,
 			computeTask->initResources.entryPoint
 		);
+		if ( !computeTask->pipelineState )
+		{
+			std::cout << "ERROR: Could not build PSO!" << std::endl;
+			return false;
+		}
 
 		return true;
 	}

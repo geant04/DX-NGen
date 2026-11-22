@@ -4,13 +4,16 @@
 #include "Mesh.h"
 #include "RenderBackend.h"
 #include "Settings.h"
+#include "Volumetrics.h"
 #include <iostream>
 #include <windowsx.h>
 
 const bool testIndirectDraw = true;
-const bool disableSky = true;
-const bool disableShadows = true;
+const bool disableSky = false;
+const bool disableShadows = false;
+const bool drawVolumetrics = true;
 const bool makeLightsMoveHackByUsingFXAA = true;
+const bool clusterLights = true;
 
 static void BuildPathtracerTaskSystemInternal( MinimalDXApp* app, Gfx::Texture* inOutTexture, 
 	Gfx::Sampler* bilinearSamplerClamp, Gfx::RenderTarget* screenRenderTarget, Gfx::Buffer* cameraDataBuffer, 
@@ -93,6 +96,7 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 	Gfx::CreateRWTexture( device, screenTexture, &resources, screenWidth, screenHeight, screenFormat, screenTextureMips );
 	Gfx::CreateReadTexture( device, screenTexture, &resources, screenWidth, screenHeight, screenFormat, screenTextureMips );
 	Gfx::CreateDepthTexture( device, sceneDepthTexture, &resources, screenWidth, screenHeight, DXGI_FORMAT_D32_FLOAT, 1 );
+	Gfx::CreateReadTexture( device, sceneDepthTexture, &resources, screenWidth, screenHeight, DXGI_FORMAT_R32_FLOAT, 1 );
 	Gfx::CreateConstantBuffer( device, cameraDataBuffer, &resources, &app->cameraConstants, (sizeof(CameraConstants) + 255 & ~255), sizeof( CameraConstants ) );
 	Gfx::CreateRTV( device, screenTexture, &resources, screenWidth, screenHeight, screenFormat, screenTextureMips );
 	
@@ -109,13 +113,6 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 	Gfx::Texture* sunShadowMap = Gfx::AddTexture( &resources );
 	Gfx::CreateDepthTexture( device, sunShadowMap, &resources, shadowMapSize, shadowMapSize, DXGI_FORMAT_D32_FLOAT, 1 );
 	Gfx::CreateReadTexture( device, sunShadowMap, &resources, shadowMapSize, shadowMapSize, DXGI_FORMAT_R32_FLOAT, 1 );
-
-	// Sync
-	{
-		// These wait for previous frame calls don't really matter in-practice.
-		// This is because we aren't dynamically changing resources. This call isn't ran every frame.
-		app->WaitForPreviousFrame();
-	}
 
 	std::shared_ptr<DrawTask> drawSky = std::make_shared<DrawTask>();
 	{
@@ -154,34 +151,17 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 		Gfx::Buffer* transformBuffer = Gfx::AddBuffer( &resources );
 		transformBuffer->resource = app->scene.transformBuffer;
 		transformBuffer->numElements = app->scene.transformCount;
-		transformBuffer->structuredByteStride = sizeof( Transform );
+		transformBuffer->structuredByteStride = sizeof( TransformData );
 		Gfx::CreateSRVBuffer( device, transformBuffer, &resources );
 
-		Gfx::Buffer* transformIndexOffsetBuffer = app->scene.opaquePass.transformIndexOffsets;
-		Gfx::Buffer* indirectDrawArgsBuffer = app->scene.opaquePass.indirectCommandBuffer;
-		Gfx::Buffer* transformBatchIdsBuffer = app->scene.opaquePass.transformBatchIds;
+		Gfx::Buffer* opaqueTransformIndexOffsetBuffer = app->scene.opaquePass.transformIndexOffsets;
+		Gfx::Buffer* opaqueIndirectDrawArgsBuffer = app->scene.opaquePass.indirectCommandBuffer;
+		Gfx::Buffer* opaqueTransformBatchIdsBuffer = app->scene.opaquePass.transformBatchIds;
+		Gfx::Buffer* transTransformIndexOffsetBuffer = app->scene.transparentPass.transformIndexOffsets;
+		Gfx::Buffer* transTransformDrawArgsBuffer = app->scene.transparentPass.indirectCommandBuffer;
 		Gfx::Buffer* sceneClustersBuffer = app->scene.pointLightClusters;
 		Gfx::Buffer* debugBboxBuffer = app->scene.debugBboxClusters;
 		unsigned int numBatches = app->scene.opaquePass.commands.size();
-
-		// All of this below should not exist, they should've been built in Scene already, or something else
-		{
-			transformIndexOffsetBuffer->numElements = app->scene.transformCount;
-			transformIndexOffsetBuffer->structuredByteStride = sizeof( int );
-			transformIndexOffsetBuffer->isDynamic = false;
-			Gfx::CreateUAVBuffer( device, transformIndexOffsetBuffer, &resources );
-			Gfx::CreateSRVBuffer( device, transformIndexOffsetBuffer, &resources );
-
-			indirectDrawArgsBuffer->numElements = numBatches;
-			indirectDrawArgsBuffer->structuredByteStride = sizeof( IndirectCommand );
-			indirectDrawArgsBuffer->isDynamic = false;
-			Gfx::CreateUAVBuffer( device, indirectDrawArgsBuffer, &resources );
-
-			transformBatchIdsBuffer->numElements = app->scene.transformCount;
-			transformBatchIdsBuffer->structuredByteStride = sizeof( int );
-			transformBatchIdsBuffer->isDynamic = false;
-			Gfx::CreateSRVBuffer( device, transformBatchIdsBuffer, &resources );
-		}
 
 		std::shared_ptr<DrawTask> drawShadows = std::make_shared<DrawTask>();
 		{
@@ -193,7 +173,7 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 			drawShadows->pass = &app->scene.shadowPass;
 			drawShadows->constantBuffers.push_back( shadowCameraData );
 			drawShadows->readBuffers.push_back( transformBuffer );
-			drawShadows->readBuffers.push_back( transformIndexOffsetBuffer );
+			drawShadows->readBuffers.push_back( opaqueTransformIndexOffsetBuffer );
 			drawShadows->initResources.vertexShaderName = "vsIndirectGeometry.hlsl";
 			drawShadows->initResources.pixelShaderName = nullptr;
 			drawShadows->clearDepth = true;
@@ -211,9 +191,9 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 		std::shared_ptr<ComputeTask> drawOpaqueCull = std::make_shared<ComputeTask>();
 		{
 			drawOpaqueCull->readBuffers.push_back( transformBuffer );
-			drawOpaqueCull->readBuffers.push_back( transformBatchIdsBuffer );
-			drawOpaqueCull->writeBuffers.push_back( transformIndexOffsetBuffer );
-			drawOpaqueCull->writeBuffers.push_back( indirectDrawArgsBuffer );
+			drawOpaqueCull->readBuffers.push_back( opaqueTransformBatchIdsBuffer );
+			drawOpaqueCull->writeBuffers.push_back( opaqueTransformIndexOffsetBuffer );
+			drawOpaqueCull->writeBuffers.push_back( opaqueIndirectDrawArgsBuffer );
 			drawOpaqueCull->constantBuffers.push_back( cameraDataBuffer );
 			
 			unsigned int numElements = app->scene.opaquePass.batchIds.size();
@@ -255,7 +235,7 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 			drawPrepass->pass = &app->scene.opaquePass;
 			drawPrepass->constantBuffers.push_back( cameraDataBuffer );
 			drawPrepass->readBuffers.push_back( transformBuffer );
-			drawPrepass->readBuffers.push_back( transformIndexOffsetBuffer );
+			drawPrepass->readBuffers.push_back( opaqueTransformIndexOffsetBuffer );
 			drawPrepass->initResources.vertexShaderName = "vsIndirectGeometry.hlsl";
 			drawPrepass->initResources.pixelShaderName = nullptr;
 			drawPrepass->clearDepth = true;
@@ -275,7 +255,7 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 			drawOpaque->pass = &app->scene.opaquePass;
 			drawOpaque->constantBuffers.push_back( cameraDataBuffer );
 			drawOpaque->readBuffers.push_back( transformBuffer );
-			drawOpaque->readBuffers.push_back( transformIndexOffsetBuffer );
+			drawOpaque->readBuffers.push_back( opaqueTransformIndexOffsetBuffer );
 			drawOpaque->readBuffers.push_back( scenePointLightsBuffer );
 			drawOpaque->readBuffers.push_back( sceneClustersBuffer );
 			drawOpaque->readTextures.push_back( sunShadowMap );
@@ -296,18 +276,22 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 		}
 
 		// Culling
-		{
-			app->tasks.push_back( SrvToUav( transformIndexOffsetBuffer ) );
-			app->tasks.push_back( IndirectToUav( indirectDrawArgsBuffer ) );
-			app->tasks.push_back( clearDrawArgs( app, 
-				app->scene.opaquePass.indirectCommandBuffer, numBatches ) );
-			app->tasks.push_back( UavBarrier( indirectDrawArgsBuffer->resource ) );
-			app->tasks.push_back( drawOpaqueCull );
-			app->tasks.push_back( UavToIndirect( indirectDrawArgsBuffer ) );
-			app->tasks.push_back( UavToSrv( transformIndexOffsetBuffer ) );
-		}
-		// Light cluster gathering
 		if ( true )
+		{
+			app->tasks.push_back( SrvToUav( opaqueTransformIndexOffsetBuffer ) );
+			app->tasks.push_back( IndirectToUav( opaqueIndirectDrawArgsBuffer ) );
+			app->tasks.push_back( clearDrawArgs( app, 
+				opaqueIndirectDrawArgsBuffer, numBatches ) );
+			app->tasks.push_back( UavBarrier( opaqueIndirectDrawArgsBuffer->resource ) );
+			app->tasks.push_back( drawOpaqueCull );
+			app->tasks.push_back( UavToIndirect( opaqueIndirectDrawArgsBuffer ) );
+			app->tasks.push_back( UavToSrv( opaqueTransformIndexOffsetBuffer ) );
+		}
+		if ( drawVolumetrics )
+		{
+			BuildVolumetricsTasks( app, cameraDataBuffer, scenePointLightsBuffer );
+		}
+		if ( clusterLights )
 		{
 			app->tasks.push_back( SrvToUav( sceneClustersBuffer ) );
 			app->tasks.push_back( clusterPointLights );
@@ -320,6 +304,17 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 		}
 		app->tasks.push_back( DepthToSrv( sunShadowMap ) );
 		app->tasks.push_back( drawOpaque );
+		if ( drawVolumetrics )
+		{
+			DrawVolumetrics( 
+				app, 
+				cameraDataBuffer, 
+				transformBuffer, 
+				transTransformIndexOffsetBuffer, 
+				bilinearSamplerClamp, 
+				screenRenderTarget, 
+				sceneDepthTexture );
+		}
 	}
 
 	app->tasks.push_back( RtvToSrv( screenTexture ) );

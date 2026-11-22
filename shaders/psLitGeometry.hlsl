@@ -1,4 +1,5 @@
 #include "CommonBuffers.hlsli"
+#include "CommonUtil.hlsli"
 
 struct PSInput
 {
@@ -19,12 +20,11 @@ Texture2D shadowMap : register(t0);
 SamplerState texSampler : register(s0);
 SamplerComparisonState shadowSampler : register(s1);
 
-// t0, t1 binded in vsIndirectGeometry? I'm not sure how this works
 StructuredBuffer<PointLight> pointLights : register(t2, space1);
 StructuredBuffer<Cluster> pointLightClusters : register(t3, space1);
 
-#define RENDER_SUN 0
-#define RENDER_SHADOWS 0
+#define RENDER_SUN 1
+#define RENDER_SHADOWS 1
 #define RENDER_FUN_RED_LIGHT_SCENE 0
 #define TEST_SIMPLE_BOX_TAP 1
 #define DEBUG_CLUSTERS 0
@@ -105,23 +105,14 @@ float3 IntToRandomColor( int seed )
 	return float3( r, g, b );
 }
 
-float LinearizeDepth( float depth )
-{
-	float viewSpaceZ = ( 0.1f * 1000.0f ) / ( 1000.0f - depth * ( 1000.0f - 0.1f ) );
-	
-	return viewSpaceZ; // ( viewSpaceZ - 0.1f ) / ( 1000.0f - 0.1f );
-}
-
-float LinearizeDepth01( float depth )
-{
-	return 0.1f / ( 1000.0f - depth * ( 1000.0f - 0.1f ) );
-}
-
 [earlydepthstencil]
 float4 PSMain( PSInput input ) : SV_TARGET
 {	
 	float3 outColor = 0.0f;
-	float3 albedo = lerp( IntToRandomColor( input.limitCulled + 1 ), 1.0f,  0.99f );
+	float3 albedo = lerp( IntToRandomColor( input.limitCulled + 1 ), 0.63f,  0.99f );
+	
+	// albedo = ( input.limitCulled == 0 ) ? input.worldPosition.rgb : albedo;
+	
 	float3 normal = normalize( input.normal.rgb );
 		
 float shadow = 0.0f;
@@ -160,14 +151,9 @@ float shadow = 0.0f;
 	uint y = uint( uv.y * float( data.clusterDims.y ) );
 	
 	float normalizedDepth = input.position.z;
-	float linearViewZ = LinearizeDepth( normalizedDepth );
-
 	float numSlices = float( data.clusterDims.z );
-	const float near = 0.1f;
-	const float far = 1000.0f;
-	const float scale = ( numSlices / log( far / near ) );
-	const float bias = ( ( numSlices * log( near ) ) / log( far / near ) );
-	uint z = log( linearViewZ ) * scale - bias;
+	float linearViewZ = LinearizeDepth( normalizedDepth, NEAR_Z, FAR_Z );
+	uint z = GetSliceFromViewZ( linearViewZ, numSlices, NEAR_Z, FAR_Z );
 	
 	uint clusterID = x + (y * data.clusterDims.x) + z * ( data.clusterDims.x * data.clusterDims.y );
 	
@@ -181,18 +167,16 @@ float shadow = 0.0f;
 #if USE_CLUSTERS
 		index = pointLightClusters[clusterID].pointLightIndices[i];
 #endif
-		
 		PointLight pointLight = pointLights[index];
 		
 		float3 worldPosToLightPos = pointLight.worldPosition - input.worldPosition.xyz;
-		float distToLightSq = max( dot( worldPosToLightPos, worldPosToLightPos ), 0.0001f );
-		float pointLightLambert = max( dot( normal, normalize( worldPosToLightPos ) ), 0.0f );
-	
-		float3 radiance = albedo * lerp( pointLightLambert, 1.0f, 0.5f );
-		float attenuation = saturate(1.0f - distToLightSq / pointLight.squaredRadius);
 		
-		radiance *= ( pointLight.color ) * ( pointLight.squaredRadius / distToLightSq ) * attenuation * attenuation;
-		outColor += 0.05f * radiance;
+		float pointLightLambert = max( dot( normal, normalize( worldPosToLightPos ) ), 0.0f );
+		float3 radiance = albedo * lerp( pointLightLambert, 1.0f, 0.5f );
+		
+		float3 lightIrradiance = GetPointLightIrradiance( pointLights[index], input.worldPosition.xyz );
+		radiance *= lightIrradiance;
+		outColor += radiance;
 	}
 #endif
 	
