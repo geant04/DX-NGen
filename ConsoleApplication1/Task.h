@@ -25,7 +25,8 @@ enum TaskType
 {
 	None = 0,
 	Draw = 1,
-	Compute = 2
+	Compute = 2,
+	Barrier = 3
 };
 
 class Task
@@ -156,4 +157,6 @@ public:
 		ComPtr<ID3D12CommandAllocator> commandAllocator = nullptr,
 		Gfx::Resources *resources = nullptr
 	) override;
+
+	virtual TaskType getType() const override { return Barrier; }
 };

@@ -13,13 +13,24 @@ struct MinimalDXApp;
 // Overall plan based on the AC 2014 SIGGRAPH volumetric fog stuff, can be found here: 
 // https://bartwronski.com/wp-content/uploads/2014/08/bwronski_volumetric_fog_siggraph2014.pdf
 void BuildVolumetrics( MinimalDXApp* app, Gfx::RenderableObject* parent );
-void BuildVolumetricsTasks( MinimalDXApp* app, Gfx::Buffer* cameraDataBuffer, Gfx::Buffer* pointLights );
+
+void BuildVolumetricsTasks( 
+	MinimalDXApp* app, 
+	Gfx::Buffer* cameraDataBuffer, 
+	Gfx::Buffer* pointLights, 
+	Gfx::Texture* esmShadowMap, 
+	Gfx::Texture* depthTexture,
+	Gfx::Sampler* bilinearSampler
+);
+
 void DrawVolumetrics( MinimalDXApp* app, 
 	Gfx::Buffer* cameraDataBuffer, 
 	Gfx::Buffer* transformBuffer, 
 	Gfx::Buffer* transTransformIndexOffsetBuffer,
 	Gfx::Sampler* bilinearSamplerClamp,
 	Gfx::RenderTarget* screenRenderTarget,
+	Gfx::Texture* sceneTexture,
+	Gfx::Texture* outTexture,
 	Gfx::Texture* sceneDepthTexture
 );
 

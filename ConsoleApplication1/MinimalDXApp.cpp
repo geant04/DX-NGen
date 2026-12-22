@@ -38,8 +38,6 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam 
 	switch ( message )
 	{
 	case WM_LBUTTONDOWN:
-		std::cout << "isMoving"  << std::endl;
-
 		isLeftMouseDown = true;
 		lastMouseX = LOWORD( lParam );
 		lastMouseY = HIWORD( lParam );
@@ -134,7 +132,7 @@ void MinimalDXApp::CreateDisplayWindow( HINSTANCE hInstance, int nCmdShow )
 
 	windowProperties.g_hWnd = CreateWindow(
 		wc.lpszClassName,
-		L"DirectX 12 Triangle",
+		L"DX-NGen 1.0",
 		WS_OVERLAPPEDWINDOW,
 		CW_USEDEFAULT, CW_USEDEFAULT,
 		rect.right - rect.left,
@@ -270,8 +268,8 @@ void MinimalDXApp::InitializeDX( const GlobalSettings& settings )
 		const XMVECTOR up = XMVectorSet( 0.0f, 1.0f, 0.0f, 0.0f );
 		const XMMATRIX view = XMMatrixLookAtLH( eye, target, up );
 
-		const float shadowWorldWidth = 200.0f;
-		const float shadowWorldHeight = 200.0f;
+		const float shadowWorldWidth = 100.0f;
+		const float shadowWorldHeight = 100.0f;
 		const float shadowNearPlane = 0.1f;
 		const float shadowFarPlane = 150.0f;
 
@@ -395,6 +393,7 @@ void MinimalDXApp::ProcessGameState()
 		XMMATRIX projection = XMMatrixPerspectiveFovLH( fovY, aspectRatio, nearZ, farZ );
 		cameraData.view = view;
 		cameraData.proj = projection;
+		cameraData.prevViewProj = cameraData.viewProj;
 		cameraData.viewProj = view * projection;
 
 		cameraConstants.resetPathTracer = resetPathTracer;
@@ -446,6 +445,11 @@ void MinimalDXApp::Render()
 	);
     commandList->ResourceBarrier(1, &barrier);
 
+	if ( cameraConstants.frameNumber == 1 )
+	{
+		std::cout << "Prepare drawing tasks first" << std::endl;
+	}
+
 	if ( usePathTracingMode )
 	{
 		for ( auto& task : pathTracingTasks )
@@ -489,16 +493,17 @@ void MinimalDXApp::Render()
 					{
 						model = XMLoadFloat4x4( &drawTask->model->transform.model );
 					}
-
+					
 					const XMMATRIX& viewProj = camera->viewProj;
 					const XMMATRIX modelViewProj = model * viewProj;
-
+					
 					const XMMATRIX lightModelViewProj = model * shadowCameraData.viewProj;
 					const XMMATRIX viewProjInverse = ( XMMatrixInverse( nullptr, viewProj ) );
 					const XMMATRIX projInverse = XMMatrixInverse( nullptr, camera->proj );
 					const XMMATRIX viewInverse = XMMatrixInverse( nullptr, camera->view );
 
 					XMStoreFloat4x4( &cb->modelViewProj, modelViewProj );
+					XMStoreFloat4x4( &cb->prevViewProj, camera->prevViewProj );
 					XMStoreFloat4x4( &cb->viewProjInverse, viewProjInverse );
 					XMStoreFloat4x4( &cb->lightViewProj, lightModelViewProj );
 					XMStoreFloat4x4( &cb->projInverse, projInverse );
@@ -508,6 +513,21 @@ void MinimalDXApp::Render()
 				}
 			}
 			task->execute( commandList, commandAllocator, &resources );
+			if ( cameraConstants.frameNumber == 1 )
+			{
+				if ( task->getType() == Barrier )
+				{
+					std::cout << "Executed barrier task" << std::endl;
+				}
+				if ( task->getType() == Draw )
+				{
+					std::cout << "Executed draw task" << std::endl;
+				}
+				if ( task->getType() == Compute )
+				{
+					std::cout << "Executed compute task" << std::endl;
+				}
+			}
 		}
 	}
 	
@@ -524,6 +544,11 @@ void MinimalDXApp::Render()
 	commandList->Close();
 
 	// ACTUAL rendering part
+	if ( cameraConstants.frameNumber == 1 )
+	{
+		std::cout << "Execute first command lists" << std::endl;
+	}
+
 	ID3D12CommandList* ppCommandLists[] = { commandList.Get() };
 	commandQueue->ExecuteCommandLists(_countof(ppCommandLists), ppCommandLists);
 

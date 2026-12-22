@@ -39,7 +39,7 @@ VSOutput VSMain( VSInput input, uint instanceId : SV_InstanceID )
 	
 #if TRANSPARENCY_PASS
 	// Hacky hack.
-	uint numOpaques = 2;
+	uint numOpaques = 100 + 2;
 	indexOffset += numOpaques;
 #endif
 	

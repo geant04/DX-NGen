@@ -10,8 +10,8 @@
 #define CLUSTERS_LIMIT 2048
 #define MAX_LIGHTS_IN_CLUSTER 128
 #define VOLUMETRICS_LIMIT 1
-#define NUM_OBJECTS 0
-#define NUM_LIGHTS 64
+#define NUM_OBJECTS 100
+#define NUM_LIGHTS 1
 
 namespace Gfx
 {
@@ -142,7 +142,9 @@ namespace Gfx
 		XMFLOAT3 worldOrigin;
 
 		Gfx::Texture* densityTexture;
+		Gfx::Texture* historyDensityTexture;
 		Gfx::Texture* accumulationTexture;
+		Gfx::Texture* raymarchedTexture;
 		Gfx::Buffer* gpuDataBuffer; // in the future, it would make sense to have a global volumetrics buffer
 	};
 

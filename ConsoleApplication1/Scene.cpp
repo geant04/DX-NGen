@@ -22,7 +22,7 @@ void BuildScene( MinimalDXApp* app )
 	Gfx::RenderableObject* testCube = Gfx::AddToResourceBuffer( &resources.renderableObjects );
 	{
 		testCube->mesh = resources.globalTestCubeMesh;
-		testCube->transform.Scale( { 2.0f, 2.5f, 2.0f } );
+		testCube->transform.Scale( { 4.0f, 10.5f, 20.0f } );
 		testCube->transform.Translate( { 0.0f, 1.5f, 0.0f } );
 		testCube->isShadowCaster = true;
 		testCube->isOpaque = true;
@@ -31,8 +31,8 @@ void BuildScene( MinimalDXApp* app )
 
 	const unsigned int numTestObjects = ( resources.renderableObjects.maxSize - 3 > 0 ) ? resources.renderableObjects.maxSize - 3 : 0u;
 	std::mt19937 randomGenerator( 0xC0FFEEu );
-	std::uniform_real_distribution<float> positionDistribution( -250.0f, 250.0f );
-	std::uniform_real_distribution<float> positionYDistribution( -1.0f, 2.0f );
+	std::uniform_real_distribution<float> positionDistribution( -50.0f, 50.0f );
+	std::uniform_real_distribution<float> positionYDistribution( -1.0f, 1.0f );
 
 	for ( unsigned int i = 0; i < numTestObjects; i++ )
 	{
@@ -48,12 +48,12 @@ void BuildScene( MinimalDXApp* app )
 		Gfx::RenderableObject* testCube = Gfx::AddToResourceBuffer( &resources.renderableObjects );
 		testCube->mesh = resources.globalTestCubeMesh;
 
-		float scaleX = ( i % 1000 == 0 ) ? 1.0f : 0.2f;
-		float scaleY = ( i % 1000 == 0 ) ? 16.0f : 0.2f;
-		float scaleZ = ( i % 1000 == 0 ) ? 1.0f : 0.2f;
+		float scaleX = ( i % 1 == 0 ) ? 2.0f : 0.2f;
+		float scaleY = ( i % 1 == 0 ) ? 20.0f : 0.2f;
+		float scaleZ = ( i % 1 == 0 ) ? 2.0f : 0.2f;
 
 		testCube->transform.Scale( { scaleX, scaleY, scaleZ } );
-		testCube->transform.Translate( { randomXPos, randomYPos + 0.5f * scaleY, randomZPos } );
+		testCube->transform.Translate( { randomXPos, randomYPos + 0.5f * scaleY - 1.0f, randomZPos } );
 		testCube->isShadowCaster = true;
 		testCube->isOpaque = true;
 		sceneObjects.push_back(testCube);
@@ -63,8 +63,8 @@ void BuildScene( MinimalDXApp* app )
 	{
 		Gfx::RenderableObject* volumeTestCube = Gfx::AddToResourceBuffer( &resources.renderableObjects );
 		volumeTestCube->mesh = resources.globalTestCubeMesh;
-		volumeTestCube->transform.Scale( { 100.0f, 30.0f, 100.0f } );
-		volumeTestCube->transform.Translate( { 0.0f, 15.0f, 0.0f } );
+		volumeTestCube->transform.Scale( { 200.0f, 15.0f, 200.0f } );
+		volumeTestCube->transform.Translate( { 0.0f, 5.0f, 0.0f } );
 		volumeTestCube->isVolumetric = true;
 		sceneObjects.push_back( volumeTestCube );
 
@@ -316,7 +316,7 @@ static void PrepareScenePointLights( MinimalDXApp* app )
 
 	std::uniform_real_distribution<float> positionDistribution( -halfScaleX, halfScaleX );
 	std::uniform_real_distribution<float> positionYDistribution( 0.0f, yMax );
-	const float squaredRadius = 400.0f;
+	const float squaredRadius = 64.0f;
 
 	if ( numLights > 0 )
 	{
@@ -329,7 +329,7 @@ static void PrepareScenePointLights( MinimalDXApp* app )
 		float normalizedB = 1.0f * ( ( randomB / halfScaleX ) + 1.0f ) * 0.5f;
 
 		Gfx::PointLight* pointLight = Gfx::AddToResourceBuffer( &resources.pointLights );
-		XMStoreFloat3( &pointLight->worldPosition, { -3.0f, 4.0f, -3.0f } );
+		XMStoreFloat3( &pointLight->worldPosition, { -6.0f, 4.0f, -3.0f } );
 		XMStoreFloat3( &pointLight->color, { normalizedR, normalizedG, normalizedB } );
 		pointLight->squaredRadius = squaredRadius;
 	}

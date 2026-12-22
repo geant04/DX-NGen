@@ -5,6 +5,7 @@
 struct CameraConstants {
 	XMFLOAT4X4 modelViewProj;
 	XMFLOAT4X4 viewProjInverse;
+	XMFLOAT4X4 prevViewProj;
 	XMFLOAT4X4 lightViewProj;
 	XMFLOAT4X4 projInverse;
 	XMFLOAT4X4 view;
@@ -25,6 +26,7 @@ struct CameraConstants {
 struct Camera
 {
 	XMMATRIX viewProj;
+	XMMATRIX prevViewProj;
 	XMMATRIX view;
 	XMMATRIX proj;
 	XMVECTOR initialDirection = XMVector4Normalize( XMVectorSet( 0.0f, 2.0f, -10.0f, 1.0f ) );

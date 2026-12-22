@@ -79,7 +79,6 @@ struct MinimalDXApp
 	uint32_t frameIndex;
 	uint32_t rtvDescriptorSize;
 	uint32_t shaderResourceDescriptorSize;
-	uint32_t* frameNumber;
 
 	// PERSISTENT RESOURCES
 	CameraConstants cameraConstants = {};
@@ -87,7 +86,7 @@ struct MinimalDXApp
 
 	// Assume there's just one shadow camera for now
 	Camera shadowCameraData = {};
-	XMVECTOR sunDirection = XMVector3Normalize( XMVectorSet( -0.5f, -1.0f, -0.5f, 0.0f ) );
+	XMVECTOR sunDirection = XMVector3Normalize( XMVectorSet( -0.5f, -0.5f, -0.5f, 0.0f ) );
 
 	//Gfx::Texture screenTexture;
 	//Gfx::Sampler bilinearSamplerClamp;

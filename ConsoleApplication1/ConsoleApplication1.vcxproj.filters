@@ -151,6 +151,11 @@
     <None Include="..\shaders\csCluster.hlsl" />
     <None Include="..\shaders\CommonUtil.hlsli" />
     <None Include="..\shaders\csVolumetrics.hlsl" />
-    <None Include="..\shaders\psDebugVolumetrics.hlsli" />
+    <None Include="..\shaders\psDebugVolumetrics.hlsl" />
+    <None Include="..\shaders\csEsm.hlsl" />
+    <None Include="..\shaders\csBlur.hlsl" />
+    <None Include="..\shaders\csAtmosphereRaymarch.hlsl" />
+    <None Include="..\shaders\csVolumetricsComposite.hlsl" />
+    <None Include="..\shaders\VolumetricsUtil.hlsli" />
   </ItemGroup>
 </Project>

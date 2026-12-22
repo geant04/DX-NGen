@@ -1,2 +1,8 @@
-﻿  MinimalDXApp.cpp
+﻿  RootSignature.cpp
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RootSignature.cpp(27,24): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RootSignature.cpp(28,29): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RootSignature.cpp(29,27): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RootSignature.cpp(30,23): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RootSignature.cpp(31,24): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RootSignature.cpp(32,26): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
   ConsoleApplication1.vcxproj -> C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\x64\Debug\ConsoleApplication1.exe

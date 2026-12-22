@@ -176,6 +176,7 @@
     <None Include="..\shaders\psTriangle.hlsl">
       <FileType>Document</FileType>
     </None>
+    <None Include="..\shaders\VolumetricsUtil.hlsli" />
     <None Include="..\shaders\vsTriangle.hlsl">
       <FileType>Document</FileType>
     </None>
@@ -219,6 +220,22 @@
       <FileType>Document</FileType>
     </None>
     <None Include="..\shaders\psDebugVolumetrics.hlsl">
+      <FileType>Document</FileType>
+    </None>
+    <None Include="..\shaders\csEsm.hlsl">
+      <FileType>Document</FileType>
+    </None>
+    <None Include="..\shaders\csBlur.hlsl">
+      <FileType>Document</FileType>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\shaders\csAtmosphereRaymarch.hlsl">
+      <FileType>Document</FileType>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\shaders\csVolumetricsComposite.hlsl">
       <FileType>Document</FileType>
     </None>
   </ItemGroup>

@@ -7,6 +7,7 @@ struct CameraConstantsData
 {
 	float4x4 modelViewProj;
 	float4x4 viewProjInverse;
+	float4x4 prevViewProj;
 	float4x4 lightViewProj;
 	float4x4 projInverse;
 	float4x4 view;

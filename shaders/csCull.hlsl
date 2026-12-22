@@ -10,6 +10,7 @@ cbuffer CameraConstants : register(b0)
 	CameraConstantsData data;
 }
 
+#define DISABLE_CULLING true
 #define CS_CULL_WIDTH 64
 
 // TODO: NEED A SEPARATE SOLUTION FOR SHADOW CULLING, WHICH SHOULD RELY ON ALREADY CULLED DATA.
@@ -38,7 +39,7 @@ bool IsInFrustum( in float4x4 viewProj, in TransformData transform, out uint isL
 	bool yLimitCheck = ( -wp < y && y < wp );
 	
 	isLimitedCulled = ( xLimitCheck && yLimitCheck && depthCheck ) ? 1u : 0u;
-	return xCheck && yCheck && depthCheck;
+	return ( xCheck && yCheck && depthCheck ) || DISABLE_CULLING;
 }
 
 [numthreads( CS_CULL_WIDTH, 1, 1 )]

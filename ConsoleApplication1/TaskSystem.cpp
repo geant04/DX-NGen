@@ -12,6 +12,8 @@ const bool testIndirectDraw = true;
 const bool disableSky = false;
 const bool disableShadows = false;
 const bool drawVolumetrics = true;
+const bool enableFXAA = true;
+const bool enableDebugView = true;
 const bool makeLightsMoveHackByUsingFXAA = true;
 const bool clusterLights = true;
 
@@ -64,6 +66,7 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 
 	Gfx::Sampler* bilinearSamplerClamp = Gfx::AddSampler( &resources );
 	Gfx::Sampler* pcfShadowSampler = Gfx::AddSampler( &resources );
+	Gfx::Sampler* pointSampler = Gfx::AddSampler( &resources );
 	Gfx::RenderTarget* screenRenderTarget = Gfx::AddRenderTarget( &resources );
 
 	Gfx::Buffer* cameraDataBuffer = Gfx::AddBuffer( &resources );
@@ -83,6 +86,9 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 		pcfShadowSampler->filterMode = D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
 		pcfShadowSampler->comparisonFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
 		pcfShadowSampler->addressMode = D3D12_TEXTURE_ADDRESS_MODE_BORDER;
+
+		pointSampler->filterMode = D3D12_FILTER_MIN_MAG_MIP_POINT;
+		pointSampler->addressMode = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
 	}
 	
 	resources.globalTestCube.mesh = resources.globalTestCubeMesh;
@@ -101,6 +107,11 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 	Gfx::CreateRTV( device, screenTexture, &resources, screenWidth, screenHeight, screenFormat, screenTextureMips );
 	
 	cameraDataBuffer->isDynamic = true;
+	
+	// Scratch buffer used for all sorts of purposes
+	Gfx::Texture* outBuffer = Gfx::AddTexture( &resources );
+	Gfx::CreateRWTexture( device, outBuffer, &resources, screenWidth, screenHeight, screenFormat, 1 );
+	Gfx::CreateReadTexture( device, outBuffer, &resources, screenWidth, screenHeight, screenFormat, 1 );
 
 	BuildPathtracerTaskSystemInternal( app, 
 		screenTexture, 
@@ -113,6 +124,11 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 	Gfx::Texture* sunShadowMap = Gfx::AddTexture( &resources );
 	Gfx::CreateDepthTexture( device, sunShadowMap, &resources, shadowMapSize, shadowMapSize, DXGI_FORMAT_D32_FLOAT, 1 );
 	Gfx::CreateReadTexture( device, sunShadowMap, &resources, shadowMapSize, shadowMapSize, DXGI_FORMAT_R32_FLOAT, 1 );
+
+	const unsigned int esmShadowMapSize = shadowMapSize >> 2;
+	Gfx::Texture* esmShadowMap = Gfx::AddTexture( &resources );
+	Gfx::CreateRWTexture( device, esmShadowMap, &resources, esmShadowMapSize, esmShadowMapSize, DXGI_FORMAT_R32_FLOAT, 1 );
+	Gfx::CreateReadTexture( device, esmShadowMap, &resources, esmShadowMapSize, esmShadowMapSize, DXGI_FORMAT_R32_FLOAT, 1 );
 
 	std::shared_ptr<DrawTask> drawSky = std::make_shared<DrawTask>();
 	{
@@ -184,6 +200,23 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 		}
 
 		if ( !Gfx::CreateDrawTask( app, drawShadows.get() ) )
+		{
+			return;
+		}
+
+		std::shared_ptr<ComputeTask> buildEsmShadowMap = std::make_shared<ComputeTask>();
+		{
+			buildEsmShadowMap->readWriteTextures.push_back( esmShadowMap );
+			buildEsmShadowMap->readTextures.push_back( sunShadowMap );
+			buildEsmShadowMap->staticSamplers.push_back( pointSampler );
+
+			buildEsmShadowMap->initResources.csAssetName = "csEsm.hlsl";
+			buildEsmShadowMap->initResources.entryPoint = "main";
+			buildEsmShadowMap->initResources.dispatchWidth = ( esmShadowMapSize + 7 ) / 8;
+			buildEsmShadowMap->initResources.dispatchHeight = ( esmShadowMapSize + 7 ) / 8;
+		}
+
+		if ( !Gfx::CreateComputeTask( app, buildEsmShadowMap.get() ) )
 		{
 			return;
 		}
@@ -287,10 +320,6 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 			app->tasks.push_back( UavToIndirect( opaqueIndirectDrawArgsBuffer ) );
 			app->tasks.push_back( UavToSrv( opaqueTransformIndexOffsetBuffer ) );
 		}
-		if ( drawVolumetrics )
-		{
-			BuildVolumetricsTasks( app, cameraDataBuffer, scenePointLightsBuffer );
-		}
 		if ( clusterLights )
 		{
 			app->tasks.push_back( SrvToUav( sceneClustersBuffer ) );
@@ -302,22 +331,97 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 		{
 			app->tasks.push_back( drawShadows );
 		}
+
 		app->tasks.push_back( DepthToSrv( sunShadowMap ) );
-		app->tasks.push_back( drawOpaque );
-		if ( drawVolumetrics )
+
+		if ( !disableShadows )
 		{
-			DrawVolumetrics( 
-				app, 
-				cameraDataBuffer, 
-				transformBuffer, 
-				transTransformIndexOffsetBuffer, 
-				bilinearSamplerClamp, 
-				screenRenderTarget, 
-				sceneDepthTexture );
+			app->tasks.push_back( buildEsmShadowMap );
+
+			// Blur pass needs to be moved/shoved somewhere else!!!
+			if ( true )
+			{
+				Gfx::Texture* blurredEsmScratch = Gfx::AddTexture( &app->resources );
+				Gfx::CreateRWTexture( app->device, blurredEsmScratch, &app->resources, esmShadowMap->width, esmShadowMap->height, DXGI_FORMAT_R32_FLOAT, 1 );
+				Gfx::CreateReadTexture( app->device, blurredEsmScratch, &app->resources, esmShadowMap->width, esmShadowMap->height, DXGI_FORMAT_R32_FLOAT, 1 );
+
+				std::shared_ptr<ComputeTask> blurEsmMapHorizontal = std::make_shared<ComputeTask>();
+				{
+					blurEsmMapHorizontal->readTextures.push_back( esmShadowMap );
+					blurEsmMapHorizontal->readWriteTextures.push_back( blurredEsmScratch );
+					blurEsmMapHorizontal->staticSamplers.push_back( bilinearSamplerClamp );
+					blurEsmMapHorizontal->initResources.csAssetName = "csBlur.hlsl";
+					blurEsmMapHorizontal->initResources.entryPoint = "box_filter_horizontal_pass";
+					blurEsmMapHorizontal->initResources.dispatchWidth = ( esmShadowMap->width + 7 ) / 8;
+					blurEsmMapHorizontal->initResources.dispatchHeight = ( esmShadowMap->width + 7 ) / 8;
+					blurEsmMapHorizontal->initResources.dispatchDepth = ( esmShadowMap->width + 7 ) / 8;
+				}
+				std::shared_ptr<ComputeTask> blurEsmMapVertical = std::make_shared<ComputeTask>();
+				{
+					blurEsmMapVertical->readTextures.push_back( blurredEsmScratch );
+					blurEsmMapVertical->readWriteTextures.push_back( esmShadowMap );
+					blurEsmMapVertical->staticSamplers.push_back( bilinearSamplerClamp );
+					blurEsmMapVertical->initResources.csAssetName = "csBlur.hlsl";
+					blurEsmMapVertical->initResources.entryPoint = "box_filter_horizontal_pass";
+					blurEsmMapVertical->initResources.dispatchWidth = ( esmShadowMap->width + 7 ) / 8;
+					blurEsmMapVertical->initResources.dispatchHeight = ( esmShadowMap->width + 7 ) / 8;
+					blurEsmMapVertical->initResources.dispatchDepth = ( esmShadowMap->width + 7 ) / 8;
+				}
+
+				if ( !Gfx::CreateComputeTask( app, blurEsmMapHorizontal.get() ) )
+				{
+					return;
+				}
+
+				if ( !Gfx::CreateComputeTask( app, blurEsmMapVertical.get() ) )
+				{
+					return;
+				}
+
+				app->tasks.push_back( UavToSrv( esmShadowMap ) );
+				app->tasks.push_back( blurEsmMapHorizontal );
+				app->tasks.push_back( UavToSrv( blurredEsmScratch ) );
+				app->tasks.push_back( SrvToUav( esmShadowMap ) );
+				app->tasks.push_back( blurEsmMapVertical );
+				app->tasks.push_back( SrvToUav( blurredEsmScratch ) );
+			}
 		}
+
+		app->tasks.push_back( drawOpaque );
 	}
 
 	app->tasks.push_back( RtvToSrv( screenTexture ) );
+
+	Gfx::Texture* volumetricsPostCompositeScene = outBuffer;
+
+	if ( drawVolumetrics )
+	{
+		app->tasks.push_back( UavToSrv( esmShadowMap ) );
+		BuildVolumetricsTasks( app, cameraDataBuffer, scenePointLightsBuffer, esmShadowMap, sceneDepthTexture, bilinearSamplerClamp );
+		app->tasks.push_back( SrvToUav( esmShadowMap ) );
+
+		DrawVolumetrics( 
+			app, 
+			cameraDataBuffer, 
+			nullptr, 
+			nullptr, 
+			bilinearSamplerClamp, 
+			screenRenderTarget, 
+			screenTexture, // SRV
+			volumetricsPostCompositeScene, // UAV
+			sceneDepthTexture );
+	}
+
+	Pass& volumetricPass = app->scene.transparentPass;
+	Gfx::RenderableObject* testFroxel = nullptr; 
+	
+	if ( volumetricPass.objects.empty() )
+	{
+		return;
+	}
+
+	testFroxel = volumetricPass.objects[0];
+	Gfx::VolumetricInfo& volumetricInfo = testFroxel->volumetricInfo;
 
 	Gfx::RenderTarget* debugRenderTarget = Gfx::AddRenderTarget( &resources );
 	std::shared_ptr<DrawTask> drawDebugView = std::make_shared<DrawTask>();
@@ -332,13 +436,13 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 		drawDebugView->depthTest = false;
 		drawDebugView->outputToBackBuffer = true;
 
-		Gfx::CreateReadTexture( device, sunShadowMap, &resources, screenWidth, screenHeight, DXGI_FORMAT_R32_FLOAT, 1 );
-		drawDebugView->readTextures.push_back( sunShadowMap );
+		// Gfx::CreateReadTexture( device, sunShadowMap, &resources, screenWidth, screenHeight, DXGI_FORMAT_R32_FLOAT, 1 );
+		drawDebugView->readTextures.push_back( volumetricInfo.raymarchedTexture );
 		drawDebugView->staticSamplers.push_back( bilinearSamplerClamp );
 
 		debugRenderTarget->rtvTexture = screenTexture;
-		debugRenderTarget->viewportWidth = static_cast<unsigned int>( 256 );
-		debugRenderTarget->viewportHeight = static_cast<unsigned int>( 256 );
+		debugRenderTarget->viewportWidth = static_cast<unsigned int>( 640.0f * 0.66f );
+		debugRenderTarget->viewportHeight = static_cast<unsigned int>( 360.0f * 0.66f );
 		debugRenderTarget->scissorWidth = static_cast<unsigned int>( debugRenderTarget->viewportWidth );
 		debugRenderTarget->scissorHeight = static_cast<unsigned int>( debugRenderTarget->viewportHeight );
 
@@ -350,13 +454,19 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 		return;
 	}
 
-	Gfx::Texture* outBuffer = Gfx::AddTexture( &resources );
-	Gfx::CreateRWTexture( device, outBuffer, &resources, screenWidth, screenHeight, screenFormat, 1 );
-	Gfx::CreateReadTexture( device, outBuffer, &resources, screenWidth, screenHeight, screenFormat, 1 );
+	Gfx::Texture* fxaaOutBuffer = ( drawVolumetrics ) ? screenTexture : outBuffer; // to convert to UAV
+	Gfx::Texture* fxaaInBuffer = ( drawVolumetrics ) ? volumetricsPostCompositeScene : screenTexture; // to convert to SRV
+	Gfx::Texture* finalPostProcessOutBuffer = ( enableFXAA ) ? fxaaOutBuffer : screenTexture;
+
+	if ( drawVolumetrics )
+	{
+		app->tasks.push_back( UavToSrv( volumetricsPostCompositeScene ) );
+	}
+
 	std::shared_ptr<ComputeTask> fxaa = std::make_shared<ComputeTask>();
 	{
-		fxaa->readWriteTextures.push_back( outBuffer );
-		fxaa->readTextures.push_back( screenTexture );
+		fxaa->readWriteTextures.push_back( fxaaOutBuffer );
+		fxaa->readTextures.push_back( fxaaInBuffer );
 		fxaa->constantBuffers.push_back( cameraDataBuffer );
 
 		if ( makeLightsMoveHackByUsingFXAA )
@@ -377,29 +487,39 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 		return;
 	}
 
-	if ( true )
+	if ( enableFXAA )
 	{
-		app->tasks.push_back( SrvToUav( outBuffer ) );
+		app->tasks.push_back( SrvToUav( fxaaOutBuffer ) );
+
 		if ( makeLightsMoveHackByUsingFXAA )
 		{
 			app->tasks.push_back( SrvToUav( scenePointLightsBuffer ) );
 		}
+
 		app->tasks.push_back( fxaa );
+
 		if ( makeLightsMoveHackByUsingFXAA )
 		{
 			app->tasks.push_back( UavToSrv( scenePointLightsBuffer ) );
 		}
-		app->tasks.push_back( UavToSrv( outBuffer ) );
+
+		app->tasks.push_back( UavToSrv( fxaaOutBuffer ) );
 	}
-	else
+
+	if ( drawVolumetrics )
 	{
-		outBuffer = screenTexture;
+		app->tasks.push_back( SrvToUav( volumetricsPostCompositeScene ) );
 	}
-	app->tasks.push_back( drawToScreen( app, outBuffer, bilinearSamplerClamp, cameraDataBuffer, screenRenderTarget ) );
-	if ( false )
+
+	app->tasks.push_back( drawToScreen( app, finalPostProcessOutBuffer, bilinearSamplerClamp, cameraDataBuffer, screenRenderTarget ) );
+
+	if ( enableDebugView )
 	{
+		app->tasks.push_back( UavToSrv( volumetricInfo.raymarchedTexture ) );
 		app->tasks.push_back( drawDebugView );
+		app->tasks.push_back( SrvToUav( volumetricInfo.raymarchedTexture ) );
 	}
+
 	app->tasks.push_back( SrvToDepth( sunShadowMap ) );
 }
 

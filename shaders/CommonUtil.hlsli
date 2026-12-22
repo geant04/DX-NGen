@@ -6,8 +6,10 @@
 #define FAR_Z 1000.0f
 #define NEAR_Z 0.1f
 
-#define VOLUME_FAR_Z 64.0f
-#define VOLUME_NEAR_Z 0.5f
+#define VOLUME_FAR_Z 60.0f
+#define VOLUME_NEAR_Z 0.2f
+
+#define ESM_EXPONENT 60.0f
 
 float LinearizeDepth( float depth, float nearZ, float farZ )
 {
