@@ -19,6 +19,9 @@
     <Filter Include="Shaders">
       <UniqueIdentifier>{f08ec085-3bf5-4ac4-a33f-2e05dad60b8b}</UniqueIdentifier>
     </Filter>
+    <Filter Include="ChessSideProject">
+      <UniqueIdentifier>{66a127d3-ff05-4d08-ab10-ccf8be5976dd}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp">
@@ -53,6 +56,18 @@
     </ClCompile>
     <ClCompile Include="Volumetrics.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Chess.cpp">
+      <Filter>ChessSideProject</Filter>
+    </ClCompile>
+    <ClCompile Include="Piece.cpp">
+      <Filter>ChessSideProject</Filter>
+    </ClCompile>
+    <ClCompile Include="Board.cpp">
+      <Filter>ChessSideProject</Filter>
+    </ClCompile>
+    <ClCompile Include="Player.cpp">
+      <Filter>ChessSideProject</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -112,6 +127,24 @@
     </ClInclude>
     <ClInclude Include="Volumetrics.h">
       <Filter>Shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="Chess.h">
+      <Filter>ChessSideProject</Filter>
+    </ClInclude>
+    <ClInclude Include="Piece.h">
+      <Filter>ChessSideProject</Filter>
+    </ClInclude>
+    <ClInclude Include="Moves.h">
+      <Filter>ChessSideProject</Filter>
+    </ClInclude>
+    <ClInclude Include="Board.h">
+      <Filter>ChessSideProject</Filter>
+    </ClInclude>
+    <ClInclude Include="ChessCommon.h">
+      <Filter>ChessSideProject</Filter>
+    </ClInclude>
+    <ClInclude Include="Player.h">
+      <Filter>ChessSideProject</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
