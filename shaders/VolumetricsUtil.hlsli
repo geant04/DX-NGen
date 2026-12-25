@@ -115,7 +115,7 @@ float3 GetRaymarchInScattering( float3 worldPosition, float3 viewDir, float3 dir
 	float cosTheta = dot( viewDir, dirToSun );
 	
 	float phase = RockstarPhaseFunction( 0.8f, cosTheta, sampleExtinction );
-	float visibility = SunOpticalDepth( worldPosition, dirToSun ); // CloudRaymarchVisibility( worldPosition, dirToSun );
+	float visibility = exp( -SunOpticalDepth( worldPosition, dirToSun ) ); // CloudRaymarchVisibility( worldPosition, dirToSun );
 	float3 sunRadiance = 1.0f;
 	
 	outColor += phase * visibility * sunRadiance;

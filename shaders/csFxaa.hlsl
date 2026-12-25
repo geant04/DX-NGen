@@ -187,10 +187,10 @@ void main( uint3 dtid : SV_DispatchThreadID )
 	FxaaInternal( dtid.xy );
 	
 	uint globalIdx = dtid.x + dtid.y * uint( 1.0f / data.invScreenWidth );
-	if ( globalIdx < data.numPointLights && false )
+	if ( globalIdx < data.numPointLights && true )
 	{
-		pointLights[globalIdx].worldPosition.x += 0.01f * sin( data.frameNumber * 0.01f + globalIdx );
-		pointLights[globalIdx].worldPosition.y += 0.01f * cos( data.frameNumber * 0.01f + globalIdx );
-		pointLights[globalIdx].worldPosition.z += 0.01f * cos( data.frameNumber * 0.01f + globalIdx );
+		pointLights[globalIdx].worldPosition.x += 0.05f * sin( data.frameNumber * 0.01f + globalIdx );
+		pointLights[globalIdx].worldPosition.y += 0.05f * cos( data.frameNumber * 0.01f + globalIdx );
+		pointLights[globalIdx].worldPosition.z += 0.05f * cos( data.frameNumber * 0.01f + globalIdx );
 	}
 }

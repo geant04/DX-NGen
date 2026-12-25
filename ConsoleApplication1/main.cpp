@@ -5,6 +5,9 @@
 #include "Settings.h"
 #include <iostream>
 
+// Messy chrono timing code
+#include <chrono>
+
 int main()
 {
 	HINSTANCE hInstance = GetModuleHandle( nullptr );
@@ -13,13 +16,21 @@ int main()
 	MinimalDXApp app;
 	GlobalSettings globalSettings = {};
 
+	auto now = [] { return std::chrono::steady_clock::now(); };
+	auto ms = [] ( auto end, auto start ) { return std::chrono::duration<double, std::milli>( end - start ).count(); };
+
 	app.CreateDisplayWindow( hInstance, nCmdShow );
 
+	auto t0 = now();
 	app.InitializeDX( globalSettings );
-	std::cout << "App + scene initialization done!" << std::endl;
 
+	auto t1 = now();
 	app.BuildTaskList();
-	std::cout << "Tasklist creation complete!" << std::endl;
+
+	auto t2 = now();
+
+	std::cout << "InitializeDX: " << ms( t1, t0 ) << "ms\n"
+			  << "BuildTaskList: " << ms( t2, t1 ) << "ms\n";
 
 	app.Run();
 }

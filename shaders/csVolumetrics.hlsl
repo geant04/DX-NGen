@@ -60,11 +60,24 @@ float4 GetDensity( in ClusterBBOX froxel, in VolumetricData volumetric, float3 j
 	float3 inScattering = ambient + sunColor * phase * shadow;
 	
 	// Grab arbitrary light source
+	isTestVolume = false;
+	
 	for ( uint i = 0; i < data.numPointLights; i++ )
 	{
 		PointLight light = lights[i];
-		float3 irradiance = GetPointLightIrradiance( light, froxelWorldCenter );
+		float3 lightToFroxel = froxelWorldCenter - light.worldPosition;
 		
+		float phaseCos = dot( normalize( lightToFroxel ), -viewDir );
+		float pointPhase = HenyeyGreensteinPhase( phaseCos, 0.30f );
+		
+		const float fogBoost = 250.0f;
+		
+		// light.color = float3( 1.0f, 0.0f, 0.0f );
+		
+		inScattering += fogBoost * pointPhase * GetPointLightIrradiance( light, froxelWorldCenter );
+		
+		#if 0
+		// float3 irradiance = GetPointLightIrradiance( light, froxelWorldCenter );
 		float testDistance = dot( froxelWorldCenter - light.worldPosition, froxelWorldCenter - light.worldPosition ) < light.squaredRadius;
 		
 		cosTheta = dot( normalize( froxelWorldCenter - light.worldPosition ), viewDir );
@@ -78,8 +91,9 @@ float4 GetDensity( in ClusterBBOX froxel, in VolumetricData volumetric, float3 j
 		inScattering += 25.0f * float3( 1.0f, 0.0f, 0.0f ) * testDistance * pointLightPhase;
 		
 		// density += 0.25f * ( 1.01f * testDistance );
-		
 		isTestVolume = testDistance;
+		
+		#endif
 	}
 	
 	outColor = inScattering * ( 1.0f - exp( -density ) );
@@ -178,13 +192,14 @@ void cs_accumulate_scattering( uint3 dtid : SV_DispatchThreadID )
 	// Each thread handles a chunk in our 2D, loop for our FROXEL_DIMS_Z
 	// Raymarching code begins now
 	{
-		float4 currentSliceValue = froxelData[uint3(dtid.xy, 0)].rgba;
+		float4 currentSliceValue = froxelData[uint3( dtid.xy, 0 )].rgba;
+		outHistoryFroxelData[uint3( dtid.xy, 0 )].rgba = currentSliceValue;
 		WriteOutput( uint3( dtid.xy, 0 ), currentSliceValue );
 		
 		for ( uint z = 1; z < FROXEL_DIMS_Z; z++ )
 		{
-			float4 nextSliceValue = froxelData[uint3(dtid.xy, z)].rgba;
-			outHistoryFroxelData[uint3(dtid.xy, z)].rgba = nextSliceValue;
+			float4 nextSliceValue = froxelData[uint3( dtid.xy, z )].rgba;
+			outHistoryFroxelData[uint3( dtid.xy, z )].rgba = nextSliceValue;
 			
 			currentSliceValue = AccumulateScattering( currentSliceValue, nextSliceValue );
 			WriteOutput( uint3( dtid.xy, z ), currentSliceValue );

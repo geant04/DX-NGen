@@ -9,6 +9,8 @@
 #include "TaskSystem.h"
 #include <chrono>
 
+#include "ShaderReloader.h"
+
 #define SIMPLE_TEST false
 
 // GLOBAL VARS
@@ -24,12 +26,15 @@ struct PanInfo
 	bool isMiddleMouseDown = false;
 };
 
+// These globals need to go somewhere else
 bool isLeftMouseDown = false;
 int mouseWheelDelta = 0;
 int lastMouseX = 0;
 int lastMouseY = 0;
 int deltaMouseX = 0;
 int deltaMouseY = 0;
+
+bool didShaderReloadRequest = false;
 
 PanInfo panInfo = {};
 
@@ -84,6 +89,12 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam 
 			}
 			usePathTracingMode = !usePathTracingMode;
 		}
+
+		if ( wParam == 'R' && !( lParam & ( 1 << 30 ) ) )
+		{
+			didShaderReloadRequest = true;
+		}
+
 		return 0;
 
 	case WM_MOUSEWHEEL:
@@ -155,7 +166,9 @@ void MinimalDXApp::InitializeDX( const GlobalSettings& settings )
 		if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&debugController))))
 		{
 			debugController->EnableDebugLayer();
-			debugController->SetEnableGPUBasedValidation(TRUE);
+
+			// Slows down the loadup time initially, for some reason...
+			debugController->SetEnableGPUBasedValidation(FALSE);
 		}
 
 		factoryFlags |= DXGI_CREATE_FACTORY_DEBUG;
@@ -410,6 +423,18 @@ void MinimalDXApp::ProcessGameState()
 	}
 }
 
+void MinimalDXApp::ProcessToolRequests()
+{
+	if ( didShaderReloadRequest )
+	{
+		std::cout << "Reload requested " << std::endl;
+
+		Tools::ReloadShaders( device, tasks );
+
+		didShaderReloadRequest = false;
+	}
+}
+
 // TOOD: need to move this to render backend, there is too much backend work done here
 void MinimalDXApp::Render()
 {
@@ -574,6 +599,7 @@ void MinimalDXApp::Run()
 		else
 		{
 			ProcessGameState();
+			ProcessToolRequests();
 			Render();
 		}
 	}

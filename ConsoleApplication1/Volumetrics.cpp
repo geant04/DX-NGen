@@ -275,8 +275,6 @@ static void DrawVolumetricsNew(
 	Gfx::Texture* outTexture,
 	Gfx::Sampler* bilinearSamplerClamp )
 {
-	app->tasks.push_back( DepthToSrv( sceneDepthTexture ) );
-
 	std::shared_ptr<ComputeTask> compositeVolumetrics = std::make_shared<ComputeTask>();
 	{
 		compositeVolumetrics->constantBuffers.push_back( cameraDataBuffer );
@@ -301,7 +299,6 @@ static void DrawVolumetricsNew(
 	app->tasks.push_back( UavToSrv( volumetricInfo.raymarchedTexture ) );
 	app->tasks.push_back( UavToSrv( volumetricInfo.accumulationTexture ) );
 	app->tasks.push_back( compositeVolumetrics );
-	app->tasks.push_back( SrvToDepth( sceneDepthTexture ) );
 	app->tasks.push_back( SrvToUav( volumetricInfo.accumulationTexture ) );
 	app->tasks.push_back( SrvToUav( volumetricInfo.raymarchedTexture ) );
 }

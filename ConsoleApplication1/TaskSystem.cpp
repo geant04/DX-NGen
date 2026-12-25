@@ -354,7 +354,7 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 					blurEsmMapHorizontal->initResources.entryPoint = "box_filter_horizontal_pass";
 					blurEsmMapHorizontal->initResources.dispatchWidth = ( esmShadowMap->width + 7 ) / 8;
 					blurEsmMapHorizontal->initResources.dispatchHeight = ( esmShadowMap->width + 7 ) / 8;
-					blurEsmMapHorizontal->initResources.dispatchDepth = ( esmShadowMap->width + 7 ) / 8;
+					blurEsmMapHorizontal->initResources.dispatchDepth = 1;
 				}
 				std::shared_ptr<ComputeTask> blurEsmMapVertical = std::make_shared<ComputeTask>();
 				{
@@ -362,10 +362,10 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 					blurEsmMapVertical->readWriteTextures.push_back( esmShadowMap );
 					blurEsmMapVertical->staticSamplers.push_back( bilinearSamplerClamp );
 					blurEsmMapVertical->initResources.csAssetName = "csBlur.hlsl";
-					blurEsmMapVertical->initResources.entryPoint = "box_filter_horizontal_pass";
+					blurEsmMapVertical->initResources.entryPoint = "box_filter_vertical_pass";
 					blurEsmMapVertical->initResources.dispatchWidth = ( esmShadowMap->width + 7 ) / 8;
 					blurEsmMapVertical->initResources.dispatchHeight = ( esmShadowMap->width + 7 ) / 8;
-					blurEsmMapVertical->initResources.dispatchDepth = ( esmShadowMap->width + 7 ) / 8;
+					blurEsmMapVertical->initResources.dispatchDepth = 1;
 				}
 
 				if ( !Gfx::CreateComputeTask( app, blurEsmMapHorizontal.get() ) )
@@ -396,6 +396,8 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 
 	if ( drawVolumetrics )
 	{
+		app->tasks.push_back( DepthToSrv( sceneDepthTexture ) );
+
 		app->tasks.push_back( UavToSrv( esmShadowMap ) );
 		BuildVolumetricsTasks( app, cameraDataBuffer, scenePointLightsBuffer, esmShadowMap, sceneDepthTexture, bilinearSamplerClamp );
 		app->tasks.push_back( SrvToUav( esmShadowMap ) );
@@ -410,6 +412,8 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 			screenTexture, // SRV
 			volumetricsPostCompositeScene, // UAV
 			sceneDepthTexture );
+
+		app->tasks.push_back( SrvToDepth( sceneDepthTexture ) );
 	}
 
 	Pass& volumetricPass = app->scene.transparentPass;

@@ -88,7 +88,7 @@ void cs_raymarch( uint3 dtid : SV_DispatchThreadID )
 	
 	// It would be at this point that we would offset the origin by some noise
 	float offset = IGN( dtid.x, dtid.y );
-	info.origin += info.direction * 40.0f * offset;
+	info.origin += info.direction * 0.5f * offset;
 	
 	float sceneDepth = depthTexture[screenPos].r;
 	float linearViewZ = LinearizeDepth( sceneDepth, NEAR_Z, FAR_Z );

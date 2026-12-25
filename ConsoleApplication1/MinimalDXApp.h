@@ -34,6 +34,7 @@ struct MinimalDXApp
 	void CreateDisplayWindow(HINSTANCE hInstnace, int nCmdShow);
 
 	void ProcessGameState();
+	void ProcessToolRequests();
 	void Render();
 	void Run();
 

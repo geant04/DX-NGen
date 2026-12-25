@@ -113,6 +113,9 @@
     <ClInclude Include="Volumetrics.h">
       <Filter>Shaders</Filter>
     </ClInclude>
+    <ClInclude Include="ShaderReloader.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="..\shaders\Common.hlsli">

@@ -94,10 +94,12 @@ ClusterBBOX GetClusterBBOX( uint3 dtid, float4x4 camProjInverse, uint3 dims, flo
 float3 GetPointLightIrradiance( in PointLight pointLight, float3 worldPosition )
 {		
 	float3 worldPosToLightPos = pointLight.worldPosition - worldPosition;
-	float distToLightSq = max( dot( worldPosToLightPos, worldPosToLightPos ), 0.0001f );
-	float attenuation = saturate(1.0f - distToLightSq / pointLight.squaredRadius );
+	float distToLightSq = dot( worldPosToLightPos, worldPosToLightPos );
+	float attenuation = saturate( 1.0f - distToLightSq / pointLight.squaredRadius );
 	
-	return 0.05f * ( pointLight.color ) * ( pointLight.squaredRadius / distToLightSq ) * attenuation * attenuation;
+	const float softness = 5.0f;
+	
+	return 0.05f * ( pointLight.color ) * ( pointLight.squaredRadius / ( distToLightSq + softness ) ) * attenuation * attenuation;
 }
 
 #endif // #ifndef __COMMON_UTIL_HLSLI__

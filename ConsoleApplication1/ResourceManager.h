@@ -11,7 +11,7 @@
 #define MAX_LIGHTS_IN_CLUSTER 128
 #define VOLUMETRICS_LIMIT 1
 #define NUM_OBJECTS 100
-#define NUM_LIGHTS 1
+#define NUM_LIGHTS 100
 
 namespace Gfx
 {

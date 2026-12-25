@@ -162,6 +162,7 @@
     <ClInclude Include="RootSignature.h" />
     <ClInclude Include="Scene.h" />
     <ClInclude Include="Settings.h" />
+    <ClInclude Include="ShaderReloader.h" />
     <ClInclude Include="Task.h" />
     <ClInclude Include="TaskSystem.h" />
     <ClInclude Include="Volumetrics.h" />
