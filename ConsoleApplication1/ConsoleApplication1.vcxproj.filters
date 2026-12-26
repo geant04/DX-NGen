@@ -160,5 +160,6 @@
     <None Include="..\shaders\csAtmosphereRaymarch.hlsl" />
     <None Include="..\shaders\csVolumetricsComposite.hlsl" />
     <None Include="..\shaders\VolumetricsUtil.hlsli" />
+    <None Include="packages.config" />
   </ItemGroup>
 </Project>

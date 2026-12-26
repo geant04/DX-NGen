@@ -58,6 +58,8 @@ public:
 
 	std::vector<Gfx::Sampler*> staticSamplers;
 
+	const char* name = "unnamed";
+
 	virtual TaskType getType() const { return None; }
 };
 
@@ -160,3 +162,7 @@ public:
 
 	virtual TaskType getType() const override { return Barrier; }
 };
+
+#define MAKE_TASK( Type, taskName ) \
+	std::shared_ptr<Type> taskName = std::make_shared<Type>(); \
+	taskName->name = #taskName

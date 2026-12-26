@@ -470,11 +470,6 @@ void MinimalDXApp::Render()
 	);
     commandList->ResourceBarrier(1, &barrier);
 
-	if ( cameraConstants.frameNumber == 1 )
-	{
-		std::cout << "Prepare drawing tasks first" << std::endl;
-	}
-
 	if ( usePathTracingMode )
 	{
 		for ( auto& task : pathTracingTasks )
@@ -537,20 +532,20 @@ void MinimalDXApp::Render()
 					XMStoreFloat3( &cb->sunDirection, sunDirection );
 				}
 			}
-			task->execute( commandList, commandAllocator, &resources );
-			if ( cameraConstants.frameNumber == 1 )
+
 			{
-				if ( task->getType() == Barrier )
+				const bool isTimed = task->getType() != Barrier;
+
+				if ( isTimed )
 				{
-					std::cout << "Executed barrier task" << std::endl;
+					PIXBeginEvent( commandList.Get(), PIX_COLOR_DEFAULT, "%s", task->name );
 				}
-				if ( task->getType() == Draw )
+
+				task->execute( commandList, commandAllocator, &resources );
+
+				if ( isTimed )
 				{
-					std::cout << "Executed draw task" << std::endl;
-				}
-				if ( task->getType() == Compute )
-				{
-					std::cout << "Executed compute task" << std::endl;
+					PIXEndEvent( commandList.Get() );
 				}
 			}
 		}

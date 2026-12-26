@@ -130,7 +130,7 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 	Gfx::CreateRWTexture( device, esmShadowMap, &resources, esmShadowMapSize, esmShadowMapSize, DXGI_FORMAT_R32_FLOAT, 1 );
 	Gfx::CreateReadTexture( device, esmShadowMap, &resources, esmShadowMapSize, esmShadowMapSize, DXGI_FORMAT_R32_FLOAT, 1 );
 
-	std::shared_ptr<DrawTask> drawSky = std::make_shared<DrawTask>();
+	MAKE_TASK( DrawTask, drawSky );
 	{
 		drawSky->model = fullScreenTriangle;
 		drawSky->constantBuffers.push_back( cameraDataBuffer );
@@ -179,7 +179,7 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 		Gfx::Buffer* debugBboxBuffer = app->scene.debugBboxClusters;
 		unsigned int numBatches = app->scene.opaquePass.commands.size();
 
-		std::shared_ptr<DrawTask> drawShadows = std::make_shared<DrawTask>();
+		MAKE_TASK( DrawTask, drawShadows );
 		{
 			Gfx::Buffer* shadowCameraData = Gfx::AddBuffer( &resources );
 			Gfx::CreateConstantBuffer( device, shadowCameraData, &resources, 
@@ -204,7 +204,7 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 			return;
 		}
 
-		std::shared_ptr<ComputeTask> buildEsmShadowMap = std::make_shared<ComputeTask>();
+		MAKE_TASK( ComputeTask, buildEsmShadowMap );
 		{
 			buildEsmShadowMap->readWriteTextures.push_back( esmShadowMap );
 			buildEsmShadowMap->readTextures.push_back( sunShadowMap );
@@ -221,7 +221,7 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 			return;
 		}
 
-		std::shared_ptr<ComputeTask> drawOpaqueCull = std::make_shared<ComputeTask>();
+		MAKE_TASK( ComputeTask, drawOpaqueCull );
 		{
 			drawOpaqueCull->readBuffers.push_back( transformBuffer );
 			drawOpaqueCull->readBuffers.push_back( opaqueTransformBatchIdsBuffer );
@@ -241,7 +241,7 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 			return;
 		}
 
-		std::shared_ptr<ComputeTask> clusterPointLights = std::make_shared<ComputeTask>();
+		MAKE_TASK( ComputeTask, clusterPointLights );
 		{
 			clusterPointLights->readBuffers.push_back( scenePointLightsBuffer );
 			clusterPointLights->constantBuffers.push_back( cameraDataBuffer );
@@ -283,7 +283,7 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 			return;
 		}
 		
-		std::shared_ptr<DrawTask> drawOpaque = std::make_shared<DrawTask>();
+		MAKE_TASK( DrawTask, drawOpaque );
 		{
 			drawOpaque->pass = &app->scene.opaquePass;
 			drawOpaque->constantBuffers.push_back( cameraDataBuffer );
@@ -345,7 +345,7 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 				Gfx::CreateRWTexture( app->device, blurredEsmScratch, &app->resources, esmShadowMap->width, esmShadowMap->height, DXGI_FORMAT_R32_FLOAT, 1 );
 				Gfx::CreateReadTexture( app->device, blurredEsmScratch, &app->resources, esmShadowMap->width, esmShadowMap->height, DXGI_FORMAT_R32_FLOAT, 1 );
 
-				std::shared_ptr<ComputeTask> blurEsmMapHorizontal = std::make_shared<ComputeTask>();
+				MAKE_TASK( ComputeTask, blurEsmMapHorizontal );
 				{
 					blurEsmMapHorizontal->readTextures.push_back( esmShadowMap );
 					blurEsmMapHorizontal->readWriteTextures.push_back( blurredEsmScratch );
@@ -356,7 +356,8 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 					blurEsmMapHorizontal->initResources.dispatchHeight = ( esmShadowMap->width + 7 ) / 8;
 					blurEsmMapHorizontal->initResources.dispatchDepth = 1;
 				}
-				std::shared_ptr<ComputeTask> blurEsmMapVertical = std::make_shared<ComputeTask>();
+
+				MAKE_TASK( ComputeTask, blurEsmMapVertical );
 				{
 					blurEsmMapVertical->readTextures.push_back( blurredEsmScratch );
 					blurEsmMapVertical->readWriteTextures.push_back( esmShadowMap );
@@ -428,7 +429,8 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 	Gfx::VolumetricInfo& volumetricInfo = testFroxel->volumetricInfo;
 
 	Gfx::RenderTarget* debugRenderTarget = Gfx::AddRenderTarget( &resources );
-	std::shared_ptr<DrawTask> drawDebugView = std::make_shared<DrawTask>();
+
+	MAKE_TASK( DrawTask, drawDebugView );
 	{
 		// Gfx::CreateReadTexture( device, scratchBuffer, &resources, screenWidth, screenHeight, DXGI_FORMAT_R8_UNORM, 1 );
 		drawDebugView->model = fullScreenTriangle;
@@ -467,7 +469,7 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 		app->tasks.push_back( UavToSrv( volumetricsPostCompositeScene ) );
 	}
 
-	std::shared_ptr<ComputeTask> fxaa = std::make_shared<ComputeTask>();
+	MAKE_TASK( ComputeTask, fxaa );
 	{
 		fxaa->readWriteTextures.push_back( fxaaOutBuffer );
 		fxaa->readTextures.push_back( fxaaInBuffer );

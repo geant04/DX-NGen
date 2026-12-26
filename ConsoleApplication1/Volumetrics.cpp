@@ -116,7 +116,7 @@ static void BuildRaymarchingTasks(
 	testFroxel = volumetricPass.objects[0];
 	Gfx::VolumetricInfo& volumetricInfo = testFroxel->volumetricInfo;
 
-	std::shared_ptr<ComputeTask> raymarchScene = std::make_shared<ComputeTask>();
+	MAKE_TASK( ComputeTask, raymarchScene );
 	{
 		raymarchScene->constantBuffers.push_back( cameraDataBuffer );
 		raymarchScene->readTextures.push_back( depthTexture );
@@ -158,7 +158,7 @@ static void BuildFroxelVolumeTasks(
 	testFroxel = volumetricPass.objects[0];
 	Gfx::VolumetricInfo& volumetricInfo = testFroxel->volumetricInfo;
 
-	std::shared_ptr<ComputeTask> gatherVolumetricDensity = std::make_shared<ComputeTask>();
+	MAKE_TASK( ComputeTask, gatherVolumetricDensity );
 	{
 		gatherVolumetricDensity->constantBuffers.push_back( cameraDataBuffer );
 		gatherVolumetricDensity->readBuffers.push_back( testFroxel->volumetricInfo.gpuDataBuffer ); // VolumetricData buffer
@@ -180,7 +180,7 @@ static void BuildFroxelVolumeTasks(
 		return;
 	}
 	
-	std::shared_ptr<ComputeTask> accumulateVolumetricScattering = std::make_shared<ComputeTask>();
+	MAKE_TASK( ComputeTask, accumulateVolumetricScattering );
 	{
 		accumulateVolumetricScattering->constantBuffers.push_back( cameraDataBuffer );
 		accumulateVolumetricScattering->readBuffers.push_back( testFroxel->volumetricInfo.gpuDataBuffer ); // VolumetricData buffer
@@ -224,48 +224,6 @@ void BuildVolumetricsTasks(
 	return;
 }
 
-static void DrawVolumetricsOld( 
-	MinimalDXApp* app, 
-	Gfx::VolumetricInfo& volumetricInfo,
-	Gfx::Buffer* cameraDataBuffer, 
-	Gfx::Buffer* transformBuffer, 
-	Gfx::Buffer* transTransformIndexOffsetBuffer,
-	Gfx::Sampler* bilinearSamplerClamp,
-	Gfx::RenderTarget* screenRenderTarget,
-	Gfx::Texture* sceneDepthTexture )
-{
-	app->tasks.push_back( DepthToSrv( sceneDepthTexture ) );
-
-	std::shared_ptr<DrawTask> drawTransparent = std::make_shared<DrawTask>();
-	{
-		drawTransparent->pass = &app->scene.transparentPass;
-		drawTransparent->constantBuffers.push_back( cameraDataBuffer );
-		drawTransparent->readBuffers.push_back( transformBuffer );
-		drawTransparent->readBuffers.push_back( transTransformIndexOffsetBuffer );
-		drawTransparent->readBuffers.push_back( volumetricInfo.gpuDataBuffer );
-		drawTransparent->readTextures.push_back( volumetricInfo.accumulationTexture );
-		drawTransparent->readTextures.push_back( sceneDepthTexture );
-		drawTransparent->staticSamplers.push_back( bilinearSamplerClamp );
-		drawTransparent->initResources.vertexShaderName = "vsIndirectGeometryShadows.hlsl";
-		drawTransparent->initResources.pixelShaderName = "psDebugVolumetrics.hlsl";
-		drawTransparent->clearRenderTarget = false;
-		drawTransparent->clearDepth = false;
-		drawTransparent->depthTest = false;
-		drawTransparent->outputToBackBuffer = false;
-		drawTransparent->BindRenderTargets( { screenRenderTarget }, nullptr, &app->resources );
-	}
-		
-	if ( !Gfx::CreateDrawTask( app, drawTransparent.get() ) )
-	{
-		return;
-	}
-	
-	app->tasks.push_back( UavToSrv( volumetricInfo.accumulationTexture ) );
-	app->tasks.push_back( drawTransparent );
-	app->tasks.push_back( SrvToDepth( sceneDepthTexture ) );
-	app->tasks.push_back( SrvToUav( volumetricInfo.accumulationTexture ) );
-}
-
 static void DrawVolumetricsNew( 
 	MinimalDXApp* app, 
 	Gfx::VolumetricInfo& volumetricInfo,
@@ -275,7 +233,7 @@ static void DrawVolumetricsNew(
 	Gfx::Texture* outTexture,
 	Gfx::Sampler* bilinearSamplerClamp )
 {
-	std::shared_ptr<ComputeTask> compositeVolumetrics = std::make_shared<ComputeTask>();
+	MAKE_TASK( ComputeTask, compositeVolumetrics );
 	{
 		compositeVolumetrics->constantBuffers.push_back( cameraDataBuffer );
 		compositeVolumetrics->readTextures.push_back( sceneTexture );
@@ -329,23 +287,8 @@ void DrawVolumetrics( MinimalDXApp* app,
 
 	testFroxel = volumetricPass.objects[0];
 	Gfx::VolumetricInfo& volumetricInfo = testFroxel->volumetricInfo;
-
-	if ( false )
-	{
-		DrawVolumetricsOld( 
-			app, 
-			volumetricInfo, 
-			cameraDataBuffer, 
-			transformBuffer, 
-			transTransformIndexOffsetBuffer, 
-			bilinearSamplerClamp, 
-			screenRenderTarget, 
-			sceneDepthTexture );
-	}
-	else
-	{
-		DrawVolumetricsNew( app, volumetricInfo, cameraDataBuffer, sceneTexture, sceneDepthTexture, outTexture, bilinearSamplerClamp );
-	}
+	
+	DrawVolumetricsNew( app, volumetricInfo, cameraDataBuffer, sceneTexture, sceneDepthTexture, outTexture, bilinearSamplerClamp );
 
 	return;
 }

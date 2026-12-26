@@ -12,6 +12,7 @@
 #include <DirectXMath.h> 
 #include <string>
 #include "d3dx12.h"
+#include "pix3.h"
 
 using Microsoft::WRL::ComPtr;
 using namespace DirectX;
