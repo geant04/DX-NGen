@@ -23,9 +23,9 @@ float GetLinearLuma( float3 linearRGB )
 	// encode luma based on Rec.709 primaries
 	return dot( linearRGB, float3( 0.2126, 0.7152, 0.0722 ) );
 }
-float GetPerceptualLuma( float3 linearRGB )
+float GetPerceptualLuma( float3 perceptualRGB )
 {
-	return sqrt( GetLinearLuma( linearRGB ) );
+	return GetLinearLuma( perceptualRGB );
 }
 
 

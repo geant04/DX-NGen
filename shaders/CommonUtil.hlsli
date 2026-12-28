@@ -9,6 +9,8 @@
 #define VOLUME_FAR_Z 60.0f
 #define VOLUME_NEAR_Z 0.2f
 
+#define RAYMARCH_MAX_Z 600.0f
+
 #define ESM_EXPONENT 60.0f
 
 float LinearizeDepth( float depth, float nearZ, float farZ )
@@ -91,14 +93,13 @@ ClusterBBOX GetClusterBBOX( uint3 dtid, float4x4 camProjInverse, uint3 dims, flo
 	return bbox;
 }
 
-float3 GetPointLightIrradiance( in PointLight pointLight, float3 worldPosition )
+float3 GetPointLightIrradiance( in PointLight pointLight, float3 worldPosition, float softness = 0.0001f )
 {		
 	float3 worldPosToLightPos = pointLight.worldPosition - worldPosition;
 	float distToLightSq = dot( worldPosToLightPos, worldPosToLightPos );
 	float attenuation = saturate( 1.0f - distToLightSq / pointLight.squaredRadius );
 	
-	const float softness = 5.0f;
-	
+	// pointLight.color
 	return 0.05f * ( pointLight.color ) * ( pointLight.squaredRadius / ( distToLightSq + softness ) ) * attenuation * attenuation;
 }
 

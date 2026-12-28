@@ -54,10 +54,12 @@ float4 InternalRaymarch( in RaymarchInfo info )
 		float stepLen = min( stepDistance, maxZ - t );   // clip the last step at the surface
 		float3 samplePos = info.origin + info.direction * ( t + 0.5f * stepLen );
 		
-		float density = GetRaymarchDensity( samplePos );
+		float density = GetGlobalDensity( samplePos ); // GetRaymarchDensity( samplePos );
 		float sigmaExtinction = density * stepLen;
 		
-		float3 scatteredLighting = GetRaymarchInScattering( samplePos, normalize( info.direction ), normalize( -sunDirection ), sigmaExtinction );
+		// float3 scatteredLighting = GetRaymarchInScattering( samplePos, normalize( info.direction ), normalize( -sunDirection ), sigmaExtinction );
+		float3 scatteredLighting = GetGlobalInScattering( samplePos, normalize( info.direction ), normalize( -sunDirection ), sigmaExtinction, 1.0f );
+		
 		float stepTransmittance = exp( -sigmaExtinction );
 
 		accumulatedScattered.rgb += transmittance * scatteredLighting * ( 1.0f - stepTransmittance );
@@ -91,11 +93,11 @@ void cs_raymarch( uint3 dtid : SV_DispatchThreadID )
 	info.origin += info.direction * 0.5f * offset;
 	
 	float sceneDepth = depthTexture[screenPos].r;
-	float linearViewZ = LinearizeDepth( sceneDepth, NEAR_Z, FAR_Z );
+	float linearViewZ = LinearizeDepth( sceneDepth, NEAR_Z, FAR_Z ); // camera depth bounds
 	float forwardZ = abs( viewSpaceRay.z );
 	
-	info.minZ = NEAR_Z / forwardZ;
-	info.maxZ = linearViewZ / forwardZ;
+	info.minZ = VOLUME_FAR_Z / forwardZ;
+	info.maxZ = min( linearViewZ / forwardZ, RAYMARCH_MAX_Z );
 	
 	outRaymarchedResult[screenPos] = InternalRaymarch( info );
 }

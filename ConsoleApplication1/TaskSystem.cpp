@@ -13,7 +13,8 @@ const bool disableSky = false;
 const bool disableShadows = false;
 const bool drawVolumetrics = true;
 const bool enableFXAA = true;
-const bool enableDebugView = true;
+const bool enableTonemap = true;
+const bool enableDebugView = false;
 const bool makeLightsMoveHackByUsingFXAA = true;
 const bool clusterLights = true;
 
@@ -59,7 +60,8 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 		app->cameraConstants.invScreenHeight = 1.0f / static_cast<float>( screenHeight );
 	}
 
-	const DXGI_FORMAT screenFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+	const DXGI_FORMAT screenFormat = DXGI_FORMAT_R16G16B16A16_UNORM;
+	const DXGI_FORMAT ldrFormat = DXGI_FORMAT_R10G10B10A2_UNORM;
 
 	Gfx::Texture* screenTexture = Gfx::AddTexture( &resources );
 	Gfx::Texture* sceneDepthTexture = Gfx::AddTexture( &resources );
@@ -395,6 +397,8 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 
 	Gfx::Texture* volumetricsPostCompositeScene = outBuffer;
 
+	PostChain post { app->tasks, screenTexture, outBuffer }; 
+
 	if ( drawVolumetrics )
 	{
 		app->tasks.push_back( DepthToSrv( sceneDepthTexture ) );
@@ -403,6 +407,8 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 		BuildVolumetricsTasks( app, cameraDataBuffer, scenePointLightsBuffer, esmShadowMap, sceneDepthTexture, bilinearSamplerClamp );
 		app->tasks.push_back( SrvToUav( esmShadowMap ) );
 
+		post.Begin();
+
 		DrawVolumetrics( 
 			app, 
 			cameraDataBuffer, 
@@ -410,9 +416,11 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 			nullptr, 
 			bilinearSamplerClamp, 
 			screenRenderTarget, 
-			screenTexture, // SRV
-			volumetricsPostCompositeScene, // UAV
+			post.in, // SRV
+			post.out, // UAV
 			sceneDepthTexture );
+
+		post.End();
 
 		app->tasks.push_back( SrvToDepth( sceneDepthTexture ) );
 	}
@@ -460,42 +468,71 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 		return;
 	}
 
-	Gfx::Texture* fxaaOutBuffer = ( drawVolumetrics ) ? screenTexture : outBuffer; // to convert to UAV
-	Gfx::Texture* fxaaInBuffer = ( drawVolumetrics ) ? volumetricsPostCompositeScene : screenTexture; // to convert to SRV
-	Gfx::Texture* finalPostProcessOutBuffer = ( enableFXAA ) ? fxaaOutBuffer : screenTexture;
+	Gfx::Texture* ldrTextureA = Gfx::AddTexture( &resources );
+	Gfx::Texture* ldrTextureB = Gfx::AddTexture( &resources );
 
-	if ( drawVolumetrics )
+	// I didn't know you could do this in a loop! I wonder what costs this may incur.
+	for ( Gfx::Texture* texture : { ldrTextureA, ldrTextureB } )
 	{
-		app->tasks.push_back( UavToSrv( volumetricsPostCompositeScene ) );
+		Gfx::CreateRWTexture( device, texture, &resources, screenWidth, screenHeight, ldrFormat, screenTextureMips );
+		Gfx::CreateReadTexture( device, texture, &resources, screenWidth, screenHeight, ldrFormat, screenTextureMips );
 	}
 
-	MAKE_TASK( ComputeTask, fxaa );
+	if ( enableTonemap )
 	{
-		fxaa->readWriteTextures.push_back( fxaaOutBuffer );
-		fxaa->readTextures.push_back( fxaaInBuffer );
-		fxaa->constantBuffers.push_back( cameraDataBuffer );
+		// post.in is HDR by this point, post.out writes to LDR (low dynamic.. range?)
+		post.out = ldrTextureA;
 
-		if ( makeLightsMoveHackByUsingFXAA )
+		MAKE_TASK( ComputeTask, tonemap );
 		{
-			fxaa->writeBuffers.push_back( scenePointLightsBuffer );
+			tonemap->readWriteTextures.push_back( post.out );
+			tonemap->readTextures.push_back( post.in );
+			tonemap->staticSamplers.push_back( bilinearSamplerClamp );
+
+			tonemap->initResources.csAssetName = "csTonemap.hlsl";
+			tonemap->initResources.entryPoint = "main";
+			tonemap->initResources.dispatchWidth = ( screenWidth + 7) / 8;
+			tonemap->initResources.dispatchHeight = ( screenHeight + 7) / 8;
+		}
+		if ( !Gfx::CreateComputeTask( app, tonemap.get() ) )
+		{
+			return;
 		}
 
-		fxaa->staticSamplers.push_back( bilinearSamplerClamp );
+		post.Begin();
+		app->tasks.push_back( tonemap );
+		post.End();
 
-		fxaa->initResources.csAssetName = "csFxaa.hlsl";
-		fxaa->initResources.entryPoint = "main";
-		fxaa->initResources.dispatchWidth = ( screenWidth + 7) / 8;
-		fxaa->initResources.dispatchHeight = ( screenHeight + 7) / 8;
-	}
-
-	if ( !Gfx::CreateComputeTask( app, fxaa.get() ) )
-	{
-		return;
+		post.out = ldrTextureB;
 	}
 
 	if ( enableFXAA )
 	{
-		app->tasks.push_back( SrvToUav( fxaaOutBuffer ) );
+		MAKE_TASK( ComputeTask, fxaa );
+		{
+			fxaa->readWriteTextures.push_back( post.out );
+			fxaa->readTextures.push_back( post.in );
+			fxaa->constantBuffers.push_back( cameraDataBuffer );
+
+			if ( makeLightsMoveHackByUsingFXAA )
+			{
+				fxaa->writeBuffers.push_back( scenePointLightsBuffer );
+			}
+
+			fxaa->staticSamplers.push_back( bilinearSamplerClamp );
+
+			fxaa->initResources.csAssetName = "csFxaa.hlsl";
+			fxaa->initResources.entryPoint = "main";
+			fxaa->initResources.dispatchWidth = ( screenWidth + 7) / 8;
+			fxaa->initResources.dispatchHeight = ( screenHeight + 7) / 8;
+		}
+
+		if ( !Gfx::CreateComputeTask( app, fxaa.get() ) )
+		{
+			return;
+		}
+
+		post.Begin();
 
 		if ( makeLightsMoveHackByUsingFXAA )
 		{
@@ -509,15 +546,10 @@ static void BuildTaskSystemInternal( MinimalDXApp* app )
 			app->tasks.push_back( UavToSrv( scenePointLightsBuffer ) );
 		}
 
-		app->tasks.push_back( UavToSrv( fxaaOutBuffer ) );
+		post.End();
 	}
 
-	if ( drawVolumetrics )
-	{
-		app->tasks.push_back( SrvToUav( volumetricsPostCompositeScene ) );
-	}
-
-	app->tasks.push_back( drawToScreen( app, finalPostProcessOutBuffer, bilinearSamplerClamp, cameraDataBuffer, screenRenderTarget ) );
+	app->tasks.push_back( drawToScreen( app, post.in, bilinearSamplerClamp, cameraDataBuffer, screenRenderTarget ) );
 
 	if ( enableDebugView )
 	{

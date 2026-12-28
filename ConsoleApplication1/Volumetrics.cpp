@@ -162,7 +162,7 @@ static void BuildFroxelVolumeTasks(
 	{
 		gatherVolumetricDensity->constantBuffers.push_back( cameraDataBuffer );
 		gatherVolumetricDensity->readBuffers.push_back( testFroxel->volumetricInfo.gpuDataBuffer ); // VolumetricData buffer
-		gatherVolumetricDensity->readBuffers.push_back( pointLights );
+		// gatherVolumetricDensity->readBuffers.push_back( pointLights );
 		gatherVolumetricDensity->readWriteTextures.push_back( testFroxel->volumetricInfo.densityTexture );
 		gatherVolumetricDensity->readTextures.push_back( esmShadowMap );
 		gatherVolumetricDensity->readTextures.push_back( testFroxel->volumetricInfo.historyDensityTexture );
@@ -184,6 +184,7 @@ static void BuildFroxelVolumeTasks(
 	{
 		accumulateVolumetricScattering->constantBuffers.push_back( cameraDataBuffer );
 		accumulateVolumetricScattering->readBuffers.push_back( testFroxel->volumetricInfo.gpuDataBuffer ); // VolumetricData buffer
+		accumulateVolumetricScattering->readBuffers.push_back( pointLights );
 		accumulateVolumetricScattering->readWriteTextures.push_back( testFroxel->volumetricInfo.densityTexture );
 		accumulateVolumetricScattering->readWriteTextures.push_back( testFroxel->volumetricInfo.accumulationTexture );
 		accumulateVolumetricScattering->readWriteTextures.push_back( testFroxel->volumetricInfo.historyDensityTexture );

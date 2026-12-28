@@ -161,5 +161,6 @@
     <None Include="..\shaders\csVolumetricsComposite.hlsl" />
     <None Include="..\shaders\VolumetricsUtil.hlsli" />
     <None Include="packages.config" />
+    <None Include="..\shaders\csTonemap.hlsl" />
   </ItemGroup>
 </Project>

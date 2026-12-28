@@ -2,26 +2,41 @@
 #define __VOLUMETRICS_UTIL_HLSLI__
 
 #include "CommonBuffers.hlsli"
+#include "CommonUtil.hlsli"
 
-#define GLOBAL_CLOUD_HEIGHT 50.0f
-#define GLOBAL_CLOUD_BOUNDS_X 50.0f
-#define GLOBAL_CLOUD_BOUNDS_Y 20.0f
-#define GLOBAL_CLOUD_BOUNDS_Z 50.0f
+#define GLOBAL_CLOUD_HEIGHT 70.0f
+#define GLOBAL_CLOUD_BOUNDS_X 3000.0f
+#define GLOBAL_CLOUD_BOUNDS_Y 40.0f
+#define GLOBAL_CLOUD_BOUNDS_Z 3000.0f
 
-#define GLOBAL_FOG_HEIGHT 0.0f
+#define GLOBAL_FOG_HEIGHT 7.0f
 #define GLOBAL_FOG_BOUNDS_X 50.0f
 #define GLOBAL_FOG_BOUNDS_Z 50.0f
 
-static const float3 globalSunColor = float3( 1.0f, 0.95f, 0.85f ) * 3.0f;
-static const float3 globalSunAmbient = float3( 0.15f, 0.2f, 0.3f ) * 0.75f;
+static const float3 globalSunColor = float3( 1.0f, 0.95f, 0.85f ) * 10.0f;
+static const float3 globalSunAmbient = float3( 0.25f, 0.3f, 0.4f ) * 0.65f;
 
 float VolumeDensity( float3 worldPosition, VolumetricData volumetric )
 {
-	float3 q = abs( worldPosition - volumetric.worldPosition) - 0.45f * volumetric.scaleDims;
-	float signedDistance = max( q.x, max( q.y, q.z ) );
-	float fallOff = 2.5f;
-	float density = 0.5f * saturate( 1.0f - signedDistance / fallOff );
-	return density;
+	// volumetric is useless!!! global fog for simplicity
+	return 1.0f;
+}
+
+float GetVolumeFogDensity( float3 worldPosition )
+{
+	// VolumetricData volumetric, for now, is rather irrelevant
+	VolumetricData adHocData;
+	adHocData.worldPosition = 0.0f;
+	adHocData.scaleDims = float3( GLOBAL_FOG_BOUNDS_X, GLOBAL_FOG_HEIGHT, GLOBAL_FOG_BOUNDS_Z );
+	
+	float fogThickness = 1.0f;
+	const float volumeDensity = 0.35f;
+	
+	const float fogBaseHeight = 0.0f;	// height where fog is at full density
+	const float heightFalloff = 0.5f;	// higher = fog hugs the ground tighter
+	float heightFactor = exp( -heightFalloff * max( worldPosition.y - fogBaseHeight, 0.0f ) );
+	
+	return fogThickness * heightFactor * volumeDensity; // fogThickness * VolumeDensity( worldPosition, adHocData ) * heightFactor;
 }
 
 float HenyeyGreensteinPhase( float cosTheta, float g )
@@ -42,8 +57,28 @@ float GetIGNJitter( uint frameIndex )
 	return IGN( frameIndex & 1023, 0);
 }
 
-float GetRaymarchDensity( float3 worldPosition )
+// src: https://www.shadertoy.com/view/4sfGzS
+float Hash( float3 p )
 {
+	p = frac( p * 0.3183099f + 0.1f ) * 17.0f;
+	return frac( p.x * p.y * p.z * ( p.x + p.y + p.z ) );
+}
+
+// TODO: Move this to a compute texture? We'll do this later when it becomes a real concern
+float ValueNoise( float3 p )
+{
+	float3 i = floor( p ), f = frac( p );
+	f = f * f * ( 3.0f - 2.0f * f );
+	float a = lerp( Hash( i ), Hash( i + float3( 1, 0, 0 ) ), f.x );
+	float b = lerp( Hash( i + float3( 0, 1, 0 ) ), Hash( i + float3( 1, 1, 0 ) ), f.x );
+	float c = lerp( Hash( i + float3( 0, 0, 1 ) ), Hash( i + float3( 1, 0, 1 ) ), f.x );
+	float d = lerp( Hash( i + float3( 0, 1, 1 ) ), Hash( i + float3( 1, 1, 1 ) ), f.x );
+	return lerp( lerp( a, b, f.y ), lerp( c, d, f.y ), f.z );
+}
+
+float GetRaymarchDensity( float3 p )
+{
+#if 0
 	float density = 0.0f;
 	
 	// Temporary bounds checks
@@ -58,7 +93,32 @@ float GetRaymarchDensity( float3 worldPosition )
 	}
 	
 	return density;
+#endif
+	
+	const float bottom = GLOBAL_CLOUD_HEIGHT - GLOBAL_CLOUD_BOUNDS_Y;
+	float h = ( p.y - bottom ) / ( 2.0f * GLOBAL_CLOUD_BOUNDS_Y ); // 0 = base, 1 = top
+	if ( h < 0.0f || h > 1.0f || abs( p.x ) > GLOBAL_CLOUD_BOUNDS_X || abs( p.z ) > GLOBAL_CLOUD_BOUNDS_Z )
+		return 0.0f;
+
+	float3 q = p * 0.06f; // cloud size
+	
+	// Octaves of noise
+	float noise = ( ValueNoise( q ) * 4.0f + ValueNoise( q * 2.03f ) * 2.0f + ValueNoise( q * 4.01f ) ) / 7.0f;
+	float profile = saturate( h / 0.15f ) * saturate( ( 1.0f - h ) / 0.6f ); // flat base, soft top
+
+	const float coverage = 0.6f;
+	
+	return saturate( ( noise * profile - ( 1.0f - coverage ) ) / coverage ) * 0.15f;
 }
+
+float GetGlobalDensity( float3 worldPosition )
+{
+	float cloudDensity = GetRaymarchDensity( worldPosition );
+	float fogDensity = GetVolumeFogDensity( worldPosition );
+	
+	return cloudDensity + fogDensity;
+}
+
 
 // cosTheta being that of the viewDirection and the sunDirection
 float RockstarPhaseFunction( float g, float cosTheta, float sampleExtinction )
@@ -69,10 +129,14 @@ float RockstarPhaseFunction( float g, float cosTheta, float sampleExtinction )
 	
 	const uint octaves = 2;
 	float hgOctaveSum = 0.0f;
+	float anisotropyStrength = 0.666f * g;
+	
 	for ( int octave = 0; octave < octaves; octave++ )
 	{
 		// Lowering anisotropy per octave
-		hgOctaveSum += HenyeyGreensteinPhase( cosTheta, pow( 0.666f, (float) octave ) * -g );	
+		hgOctaveSum += HenyeyGreensteinPhase( cosTheta, anisotropyStrength );
+		
+		anisotropyStrength *= 0.666f;
 	}
 	
 	float phaseOutput = 0.0f;
@@ -93,17 +157,16 @@ float CloudRaymarchVisibility( float3 worldPosition, float3 dirToSun )
 	return exp( -density * arbitraryDistance );
 }
 
-// Optical depth from p toward the sun, a few steps with growing size
 float SunOpticalDepth( float3 p, float3 toSun )
 {
-    float tau = 0.0f, dist = 0.0f, dt = 2.0f;
-    for ( uint i = 0; i < 6; i++ )
-    {
-        tau  += GetRaymarchDensity( p + toSun * ( dist + 0.5f * dt ) ) * dt;
-        dist += dt;
-        dt   *= 1.6f;
-    }
-    return tau;
+	float tau = 0.0f, dist = 0.0f, dt = 2.0f;
+	for ( uint i = 0; i < 6; i++ )
+	{
+		tau  += GetRaymarchDensity( p + toSun * ( dist + 0.5f * dt ) ) * dt;
+		dist += dt;
+		dt   *= 1.6f;
+	}
+	return tau;
 }
 
 float3 GetRaymarchInScattering( float3 worldPosition, float3 viewDir, float3 dirToSun, float sampleExtinction )
@@ -122,6 +185,55 @@ float3 GetRaymarchInScattering( float3 worldPosition, float3 viewDir, float3 dir
 	outColor += globalSunAmbient;
 	
 	return outColor;
+}
+
+float3 GetVolumetricFogInScattering( float3 worldPosition, float3 viewDir, float3 dirToSun, float3 sampleExtinction )
+{
+	return 1.0f;
+}
+
+float3 GetVolumetricFogVisibility( float3 worldPosition, float4x4 lightViewProj, Texture2D<float> esmShadowMap, SamplerState bilinearSampler )
+{
+	float4 lightDepthPosition = mul( lightViewProj, float4( worldPosition, 1.0f ) );
+	float4 ndcLightPosition = ( lightDepthPosition ) / lightDepthPosition.w;
+	
+	const float2 lightUV = float2( 0.5f, -0.5f ) * ndcLightPosition.xy + float2( 0.5f, 0.5f );
+	const float occluder = esmShadowMap.SampleLevel( bilinearSampler, lightUV, 0.0f );
+	const float receiver = exp( ndcLightPosition.z * ESM_EXPONENT );
+
+	// Returns a shadow value
+	return saturate( occluder / receiver );
+}
+
+float3 GetGlobalInScattering( float3 worldPosition, float3 viewDir, float3 dirToSun, float3 sampleExtinction, float temporaryVisibilityValue )
+{
+	float3 outColor = 0.0f;
+	float cosTheta = dot( viewDir, dirToSun );
+	
+	float3 sunRadiance = 2.0f;
+	float3 sunAmbient = 1.0f;
+	
+	float fogDensity = GetVolumeFogDensity( worldPosition );
+	float cloudDensity = GetRaymarchDensity( worldPosition );
+	float totalDensity = fogDensity + cloudDensity;
+	
+	if ( totalDensity <= 0.0f )
+	{
+		return 0.0f;
+	}
+	
+	float phaseFog = HenyeyGreensteinPhase( cosTheta, 0.90f );
+	float phaseCloud = RockstarPhaseFunction( 0.8f, cosTheta, cloudDensity );
+	
+	float fogVisibility = temporaryVisibilityValue;
+	float cloudVisibility = 1.0f;
+	
+	float fogInScattering = phaseFog * fogVisibility * sunRadiance;
+	float cloudInScattering = phaseCloud * cloudVisibility * sunRadiance;
+	
+	// separate ambient lighting functions for raymarch and froxel
+	
+	return lerp( fogInScattering, cloudInScattering, cloudDensity / totalDensity );
 }
 
 #endif // #ifndef __VOLUMETRICS_UTIL_HLSLI__

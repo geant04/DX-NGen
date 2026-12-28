@@ -145,4 +145,22 @@ inline std::shared_ptr<ComputeTask> clearDrawArgs( MinimalDXApp* app, Gfx::Buffe
 	return clearBuffer;
 }
 
+struct PostChain
+{
+	std::vector<std::shared_ptr<Task>>& tasks;
+	Gfx::Texture* in;
+	Gfx::Texture* out;
+
+	void Begin()
+	{
+		tasks.push_back( SrvToUav( out ) );
+	}
+
+	void End()
+	{
+		tasks.push_back( UavToSrv( out ) );
+		std::swap( in, out );
+	}
+};
+
 void BuildTaskSystem( MinimalDXApp* app );
