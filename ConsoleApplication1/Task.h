@@ -61,6 +61,7 @@ public:
 	const char* name = "unnamed";
 
 	virtual TaskType getType() const { return None; }
+	virtual bool RebuildPSO( ComPtr<ID3D12Device>& device ) { return true; };
 };
 
 class DrawTask : public Task
@@ -121,6 +122,8 @@ public:
 	unsigned int drawTaskID = 0;
 
 	virtual TaskType getType() const override { return Draw; }
+
+	bool RebuildPSO( ComPtr<ID3D12Device>& device ) override;
 };
 
 class ComputeTask : public Task
@@ -144,6 +147,8 @@ public:
 	) override;
 
 	virtual TaskType getType() const override { return Compute; }
+
+	bool RebuildPSO( ComPtr<ID3D12Device>& device ) override;
 };
 
 class BarrierTask : public Task

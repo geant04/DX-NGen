@@ -1,4 +1,6 @@
 #include "Task.h"
+#include "Pipeline.h"
+
 #include <iostream>
 
 void DrawTask::execute(
@@ -281,4 +283,19 @@ void ComputeTask::execute(
 	}
 
 	commandList->Dispatch( initResources.dispatchWidth, initResources.dispatchHeight, initResources.dispatchDepth );
+}
+
+bool ComputeTask::RebuildPSO( ComPtr<ID3D12Device>& device )
+{
+	Gfx::CreateComputePSO( device, this->rootSignature, this->pipelineState, 
+		this->initResources.csAssetName, this->initResources.entryPoint );
+
+	return pipelineState != nullptr;
+}
+
+bool DrawTask::RebuildPSO( ComPtr<ID3D12Device>& device )
+{
+	Gfx::CreatePSO( device, this );
+
+	return pipelineState != nullptr;
 }
