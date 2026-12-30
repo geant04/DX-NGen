@@ -9,6 +9,8 @@
 #include "TaskSystem.h"
 #include <chrono>
 
+#include "ShaderReloader.h"
+
 #define SIMPLE_TEST false
 
 // GLOBAL VARS
@@ -24,12 +26,15 @@ struct PanInfo
 	bool isMiddleMouseDown = false;
 };
 
+// These globals need to go somewhere else
 bool isLeftMouseDown = false;
 int mouseWheelDelta = 0;
 int lastMouseX = 0;
 int lastMouseY = 0;
 int deltaMouseX = 0;
 int deltaMouseY = 0;
+
+bool didShaderReloadRequest = false;
 
 PanInfo panInfo = {};
 
@@ -38,8 +43,6 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam 
 	switch ( message )
 	{
 	case WM_LBUTTONDOWN:
-		std::cout << "isMoving"  << std::endl;
-
 		isLeftMouseDown = true;
 		lastMouseX = LOWORD( lParam );
 		lastMouseY = HIWORD( lParam );
@@ -86,6 +89,12 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam 
 			}
 			usePathTracingMode = !usePathTracingMode;
 		}
+
+		if ( wParam == 'R' && !( lParam & ( 1 << 30 ) ) )
+		{
+			didShaderReloadRequest = true;
+		}
+
 		return 0;
 
 	case WM_MOUSEWHEEL:
@@ -134,7 +143,7 @@ void MinimalDXApp::CreateDisplayWindow( HINSTANCE hInstance, int nCmdShow )
 
 	windowProperties.g_hWnd = CreateWindow(
 		wc.lpszClassName,
-		L"DirectX 12 Triangle",
+		L"DX-NGen 1.0",
 		WS_OVERLAPPEDWINDOW,
 		CW_USEDEFAULT, CW_USEDEFAULT,
 		rect.right - rect.left,
@@ -157,7 +166,9 @@ void MinimalDXApp::InitializeDX( const GlobalSettings& settings )
 		if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&debugController))))
 		{
 			debugController->EnableDebugLayer();
-			debugController->SetEnableGPUBasedValidation(TRUE);
+
+			// Slows down the loadup time initially, for some reason...
+			debugController->SetEnableGPUBasedValidation(FALSE);
 		}
 
 		factoryFlags |= DXGI_CREATE_FACTORY_DEBUG;
@@ -270,8 +281,8 @@ void MinimalDXApp::InitializeDX( const GlobalSettings& settings )
 		const XMVECTOR up = XMVectorSet( 0.0f, 1.0f, 0.0f, 0.0f );
 		const XMMATRIX view = XMMatrixLookAtLH( eye, target, up );
 
-		const float shadowWorldWidth = 200.0f;
-		const float shadowWorldHeight = 200.0f;
+		const float shadowWorldWidth = 100.0f;
+		const float shadowWorldHeight = 100.0f;
 		const float shadowNearPlane = 0.1f;
 		const float shadowFarPlane = 150.0f;
 
@@ -283,6 +294,8 @@ void MinimalDXApp::InitializeDX( const GlobalSettings& settings )
 		);
 
 		shadowCameraData.viewProj = view * projection;
+		shadowCameraData.view = view;
+		shadowCameraData.proj = projection;
 
 		PrepareScene( this );
 	}
@@ -395,6 +408,7 @@ void MinimalDXApp::ProcessGameState()
 		XMMATRIX projection = XMMatrixPerspectiveFovLH( fovY, aspectRatio, nearZ, farZ );
 		cameraData.view = view;
 		cameraData.proj = projection;
+		cameraData.prevViewProj = cameraData.viewProj;
 		cameraData.viewProj = view * projection;
 
 		cameraConstants.resetPathTracer = resetPathTracer;
@@ -408,6 +422,18 @@ void MinimalDXApp::ProcessGameState()
 		{
 			cameraConstants.frameNumber++;
 		}
+	}
+}
+
+void MinimalDXApp::ProcessToolRequests()
+{
+	if ( didShaderReloadRequest )
+	{
+		std::cout << "Reload requested " << std::endl;
+
+		Tools::ReloadShaders( device, tasks );
+
+		didShaderReloadRequest = false;
 	}
 }
 
@@ -471,7 +497,11 @@ void MinimalDXApp::Render()
 					if ( drawTask->pass )
 					{
 						model = XMMatrixIdentity();
-						cb->numTransforms = drawTask->pass->batchIds.size();
+						// temp hack!!! we love temporary hacks!!
+						if ( drawTask->pass->id == 0 )
+						{
+							cb->numTransforms = drawTask->pass->objects.size();
+						}
 						cb->numLights = resources.pointLights.count;
 						
 						XMStoreUInt3( &cb->clusterDims, { 
@@ -485,23 +515,45 @@ void MinimalDXApp::Render()
 					{
 						model = XMLoadFloat4x4( &drawTask->model->transform.model );
 					}
-
+					
 					const XMMATRIX& viewProj = camera->viewProj;
 					const XMMATRIX modelViewProj = model * viewProj;
-
+					
 					const XMMATRIX lightModelViewProj = model * shadowCameraData.viewProj;
 					const XMMATRIX viewProjInverse = ( XMMatrixInverse( nullptr, viewProj ) );
 					const XMMATRIX projInverse = XMMatrixInverse( nullptr, camera->proj );
+					const XMMATRIX viewInverse = XMMatrixInverse( nullptr, camera->view );
+					const XMMATRIX lightProjInverse = XMMatrixInverse( nullptr, shadowCameraData.proj );
+					const XMMATRIX lightViewInverse = XMMatrixInverse( nullptr, shadowCameraData.view );
 
 					XMStoreFloat4x4( &cb->modelViewProj, modelViewProj );
+					XMStoreFloat4x4( &cb->prevViewProj, camera->prevViewProj );
 					XMStoreFloat4x4( &cb->viewProjInverse, viewProjInverse );
 					XMStoreFloat4x4( &cb->lightViewProj, lightModelViewProj );
+					XMStoreFloat4x4( &cb->lightProjInverse, lightProjInverse );
+					XMStoreFloat4x4( &cb->lightViewInverse, lightViewInverse );
 					XMStoreFloat4x4( &cb->projInverse, projInverse );
 					XMStoreFloat4x4( &cb->view, camera->view );
+					XMStoreFloat4x4( &cb->viewInverse, viewInverse );
 					XMStoreFloat3( &cb->sunDirection, sunDirection );
 				}
 			}
-			task->execute( commandList, commandAllocator, &resources );
+
+			{
+				const bool isTimed = task->getType() != Barrier;
+
+				if ( isTimed )
+				{
+					PIXBeginEvent( commandList.Get(), PIX_COLOR_DEFAULT, "%s", task->name );
+				}
+
+				task->execute( commandList, commandAllocator, &resources );
+
+				if ( isTimed )
+				{
+					PIXEndEvent( commandList.Get() );
+				}
+			}
 		}
 	}
 	
@@ -518,6 +570,11 @@ void MinimalDXApp::Render()
 	commandList->Close();
 
 	// ACTUAL rendering part
+	if ( cameraConstants.frameNumber == 1 )
+	{
+		std::cout << "Execute first command lists" << std::endl;
+	}
+
 	ID3D12CommandList* ppCommandLists[] = { commandList.Get() };
 	commandQueue->ExecuteCommandLists(_countof(ppCommandLists), ppCommandLists);
 
@@ -543,6 +600,7 @@ void MinimalDXApp::Run()
 		else
 		{
 			ProcessGameState();
+			ProcessToolRequests();
 			Render();
 		}
 	}

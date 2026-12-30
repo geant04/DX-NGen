@@ -10,8 +10,8 @@ struct PSInput
 
 float4 PSMain( PSInput input ) : SV_TARGET
 {
-	float depthValue = inputTexture.Sample( texSampler, input.texCoord ).r;
+	float3 value = inputTexture.Sample( texSampler, input.texCoord ).rgb;
 	// depthValue = pow(depthValue, 4.0f); // arbitrary assignment
 	
-    return float4( depthValue, depthValue, depthValue, 1.0f );
+    return float4( value, 1.0f );
 }

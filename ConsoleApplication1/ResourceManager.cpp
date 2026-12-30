@@ -5,7 +5,7 @@ namespace Gfx
 	// Global resource count! You should never touch this unless you have to.
 	const uint32_t MAX_RTV_DESCRIPTORS				= 8;
 	const uint32_t MAX_DSV_DESCRIPTORS				= 4;
-	const uint32_t MAX_SHADER_RESOURCE_DESCRIPTORS	= 64;
+	const uint32_t MAX_SHADER_RESOURCE_DESCRIPTORS	= 128;
 	const uint32_t MAX_SAMPLER_DESCRIPTORS			= 4;
 
 	void CreateGlobalDescriptorHeaps( ComPtr<ID3D12Device> device, GlobalDescriptorHeaps &globalDescriptorHeaps )
@@ -97,7 +97,19 @@ namespace Gfx
 		srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
 		srvDesc.Format = texture->srvFormat;
 		srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-		srvDesc.Texture2D.MipLevels = texture->mips;
+
+		if ( texture->depth > 1 )
+		{
+			srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
+			srvDesc.Texture3D.MostDetailedMip = 0;
+			srvDesc.Texture3D.MipLevels = -1;
+			srvDesc.Texture3D.ResourceMinLODClamp = 0.0f;
+		}
+		else
+		{
+			srvDesc.Texture2D.MipLevels = texture->mips;
+		}
+
 
 		device->CreateShaderResourceView( texture->resource.Get(), &srvDesc, shaderResourceHeap->GetCpuHandle());
 
@@ -112,6 +124,14 @@ namespace Gfx
 		D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc = {};
 		uavDesc.Format = texture->format;
 		uavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+
+		if ( texture->depth > 1 )
+		{
+			uavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE3D;
+			uavDesc.Texture3D.MipSlice = 0;
+			uavDesc.Texture3D.FirstWSlice = 0;
+			uavDesc.Texture3D.WSize = -1;
+		}
 
 		device->CreateUnorderedAccessView( texture->resource.Get(), nullptr, &uavDesc, shaderResourceHeap->GetCpuHandle());
 
@@ -183,27 +203,40 @@ namespace Gfx
 			AllocateRenderTargetView( device, rtvDescriptorHeap, swapChainFrameRTV );
 		}
 	}
-
-	// Creates a 2D texture by default
-	static Texture CreateTextureInternal( ComPtr<ID3D12Device> device, Resources* resources, uint32_t width, uint32_t height, DXGI_FORMAT format, uint32_t mips )
+	
+	static Texture CreateTextureInternal( 
+		ComPtr<ID3D12Device> device, 
+		Resources* resources, 
+		uint32_t width, 
+		uint32_t height, 
+		uint32_t depth,
+		DXGI_FORMAT format, 
+		uint32_t mips )
 	{
 		Texture texture;
 		texture.format = format;
 		// temp thing
 		texture.srvFormat = format;
 		texture.mips = mips;
-		 
+
+		const bool is3D = ( depth > 1 );
+
 		D3D12_RESOURCE_DESC textureDesc = {};
 		textureDesc.Format = format;
 		textureDesc.MipLevels = mips;
 		textureDesc.Width = width;
 		textureDesc.Height = height;
-		textureDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS | D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET; // need to change this
-		textureDesc.DepthOrArraySize = 1;
+		textureDesc.DepthOrArraySize = depth;
 		textureDesc.SampleDesc.Count = 1;
 		textureDesc.SampleDesc.Quality = 0;
-		textureDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+		textureDesc.Dimension = is3D ? D3D12_RESOURCE_DIMENSION_TEXTURE3D : D3D12_RESOURCE_DIMENSION_TEXTURE2D;
 		
+		textureDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+		if ( !is3D )
+		{
+			textureDesc.Flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+		}
+
 		D3D12_CLEAR_VALUE clearValue = {};
 		clearValue.Format = format;
 		clearValue.Color[0] = 0.0f;
@@ -218,12 +251,15 @@ namespace Gfx
 			D3D12_HEAP_FLAG_NONE,
 			&textureDesc,
 			D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
-			&clearValue,
+			is3D ? nullptr : &clearValue,
 			IID_PPV_ARGS(&texture.resource)
 		);
 
 		// Microsoft keeps using this weird wchar_t stuff and it makes it a lot harder than it should be
 		texture.resource->SetName(L"Texture");
+		texture.width = width;
+		texture.height = height;
+		texture.depth = depth;
 
 		return texture;
 	}
@@ -267,6 +303,9 @@ namespace Gfx
 		);
 
 		texture.resource->SetName(L"Depth/Stencil Texture");
+		texture.width = width;
+		texture.height = height;
+		texture.depth = 1;
 
 		return texture;
 	}
@@ -298,7 +337,15 @@ namespace Gfx
 		return buffer;
 	}
 
-	bool CreateReadTexture( ComPtr<ID3D12Device> device, Texture* texture, Resources* resources, uint32_t width, uint32_t height, DXGI_FORMAT format, uint32_t mips )
+	static bool CreateTexture( 
+		ComPtr<ID3D12Device> device, 
+		Texture* texture, 
+		Resources* resources, 
+		uint32_t width, 
+		uint32_t height, 
+		uint32_t depth, 
+		DXGI_FORMAT format, 
+		uint32_t mips )
 	{
 		if ( texture == nullptr )
 		{
@@ -307,22 +354,63 @@ namespace Gfx
 
 		if ( texture->resource == nullptr )
 		{
-			*texture = CreateTextureInternal( device, resources, width, height, format, mips );
+			*texture = CreateTextureInternal( device, resources, width, height, depth, format, mips );
+		}
+
+		return true;
+	}
+
+	bool CreateReadTexture( 
+		ComPtr<ID3D12Device> device,
+		Texture* texture,
+		Resources* resources,
+		uint32_t width,
+		uint32_t height,
+		uint32_t depth,
+		DXGI_FORMAT format,
+		uint32_t mips )
+	{
+		if ( !CreateTexture( device, texture, resources, width, height, depth, format, mips ) )
+		{
+			return false;
 		}
 
 		return AllocateShaderResourceView( device, &resources->globalDescriptorHeap.shaderResourceGlobalHeap, texture );
 	}
 
-	bool CreateRWTexture( ComPtr<ID3D12Device> device, Texture* texture, Resources* resources, uint32_t width, uint32_t height, DXGI_FORMAT format, uint32_t mips )
+	bool CreateReadTexture( ComPtr<ID3D12Device> device, Texture* texture, Resources* resources, uint32_t width, uint32_t height, DXGI_FORMAT format, uint32_t mips )
 	{
-		if ( texture == nullptr )
+		if ( !CreateTexture( device, texture, resources, width, height, 1, format, mips ) )
 		{
 			return false;
 		}
 
-		if ( texture->resource == nullptr )
+		return AllocateShaderResourceView( device, &resources->globalDescriptorHeap.shaderResourceGlobalHeap, texture );
+	}
+
+	bool CreateRWTexture( 
+		ComPtr<ID3D12Device> device,
+		Texture* texture,
+		Resources* resources,
+		uint32_t width,
+		uint32_t height,
+		uint32_t depth,
+		DXGI_FORMAT format,
+		uint32_t mips )
+	{
+		if ( !CreateTexture( device, texture, resources, width, height, depth, format, mips ) )
 		{
-			*texture = CreateTextureInternal( device, resources, width, height, format, mips );
+			return false;
+		}
+
+		return AllocateUnorderedAccessView( device, &resources->globalDescriptorHeap.shaderResourceGlobalHeap, texture );
+	}
+
+	bool CreateRWTexture( ComPtr<ID3D12Device> device, Texture* texture, Resources* resources, uint32_t width, uint32_t height, DXGI_FORMAT format, uint32_t mips )
+	{
+		if ( !CreateTexture( device, texture, resources, width, height, 1, format, mips ) )
+		{
+			return false;
 		}
 
 		return AllocateUnorderedAccessView( device, &resources->globalDescriptorHeap.shaderResourceGlobalHeap, texture );
@@ -330,14 +418,9 @@ namespace Gfx
 
 	bool CreateRTV( ComPtr<ID3D12Device> device, Texture* texture, Resources* resources, uint32_t width, uint32_t height, DXGI_FORMAT format, uint32_t mips )
 	{
-		if ( texture == nullptr )
+		if ( !CreateTexture( device, texture, resources, width, height, 1, format, mips ) )
 		{
 			return false;
-		}
-
-		if ( texture->resource == nullptr )
-		{
-			*texture = CreateTextureInternal( device, resources, width, height, format, mips );
 		}
 
 		return AllocateRenderTargetView( device, &resources->globalDescriptorHeap.rtvGlobalHeap, texture );
@@ -421,8 +504,7 @@ namespace Gfx
 		}
 
 		// fresh texture, by default should be SRV
-		
-
+		// Will be implemented later when we decide on doing real-deal image loading
 		return true;
 	}
 

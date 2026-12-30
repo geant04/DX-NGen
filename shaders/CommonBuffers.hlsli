@@ -7,9 +7,13 @@ struct CameraConstantsData
 {
 	float4x4 modelViewProj;
 	float4x4 viewProjInverse;
+	float4x4 prevViewProj;
 	float4x4 lightViewProj;
-	float4x4 projInverse; // NEW ADDITION, UPDATE THIS STRUCT!!!
-	float4x4 view; // NEW ADDITION, UPDATE THIS STRUCT!!!
+	float4x4 lightProjInverse;
+	float4x4 lightViewInverse;
+	float4x4 projInverse;
+	float4x4 view;
+	float4x4 viewInverse;
 	float4 cameraPosition;
 	float3 sunDirection;
 	uint frameNumber;
@@ -18,15 +22,12 @@ struct CameraConstantsData
 	float invScreenHeight;
 	uint numTransforms;
 	uint numPointLights;
-	uint3 clusterDims; // NEW ADDITION, UPDATE THIS STRUCT!!!
+	uint3 clusterDims;
 };
 
 struct TransformData
 {
 	float4x4 model;
-	float4x4 rotate;
-	float4x4 scale;
-	float4x4 translate;
 };
 
 struct IndirectCommand
@@ -42,23 +43,30 @@ struct PointLight
 	float3 worldPosition;
 	float squaredRadius;
 	float3 color;
-	uint globalIdx;
 };
 
 #define MAX_LIGHTS_IN_CLUSTER 128
+
+#define FROXEL_DIMS_X 160
+#define FROXEL_DIMS_Y 90
+#define FROXEL_DIMS_Z 64
 
 struct Cluster
 {
 	uint pointLightIndices[MAX_LIGHTS_IN_CLUSTER];
 	uint numLights;
-	uint globalIdx;
 };
 
 struct ClusterBBOX
 {
 	float3 min;
 	float3 max;
-	uint globalIdx;
+};
+
+struct VolumetricData
+{
+	float3 worldPosition;
+	float3 scaleDims;
 };
 
 #endif // #ifndef __COMMON_BUFFERS_HLSLI__

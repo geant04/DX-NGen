@@ -25,7 +25,8 @@ enum TaskType
 {
 	None = 0,
 	Draw = 1,
-	Compute = 2
+	Compute = 2,
+	Barrier = 3
 };
 
 class Task
@@ -56,6 +57,8 @@ public:
 	std::vector<Gfx::Buffer*> constantBuffers;
 
 	std::vector<Gfx::Sampler*> staticSamplers;
+
+	const char* name = "unnamed";
 
 	virtual TaskType getType() const { return None; }
 };
@@ -156,4 +159,10 @@ public:
 		ComPtr<ID3D12CommandAllocator> commandAllocator = nullptr,
 		Gfx::Resources *resources = nullptr
 	) override;
+
+	virtual TaskType getType() const override { return Barrier; }
 };
+
+#define MAKE_TASK( Type, taskName ) \
+	std::shared_ptr<Type> taskName = std::make_shared<Type>(); \
+	taskName->name = #taskName

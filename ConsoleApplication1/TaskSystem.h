@@ -96,7 +96,7 @@ inline std::shared_ptr<DrawTask> drawToScreen( MinimalDXApp* app,
 	Gfx::Buffer* cameraDataBuffer, 
 	Gfx::RenderTarget* screenRenderTarget )
 {
-	std::shared_ptr<DrawTask> drawScreen = std::make_shared<DrawTask>();
+	MAKE_TASK( DrawTask, drawScreen );
 	{
 		drawScreen->model = &app->resources.globalTestTriangle;
 		drawScreen->initResources.vertexShaderName = "vsTriangle.hlsl";
@@ -127,7 +127,7 @@ inline std::shared_ptr<ComputeTask> clearDrawArgs( MinimalDXApp* app, Gfx::Buffe
 	Gfx::CreateConstantBuffer( app->device, dataBuffer, &app->resources, 
 		&numElements, (sizeof(int) + 255 & ~255), sizeof(int) );
 
-	std::shared_ptr<ComputeTask> clearBuffer = std::make_shared<ComputeTask>();
+	MAKE_TASK( ComputeTask, clearBuffer );
 	{
 		clearBuffer->constantBuffers.push_back( dataBuffer );
 		clearBuffer->writeBuffers.push_back( buffer );
@@ -144,5 +144,23 @@ inline std::shared_ptr<ComputeTask> clearDrawArgs( MinimalDXApp* app, Gfx::Buffe
 
 	return clearBuffer;
 }
+
+struct PostChain
+{
+	std::vector<std::shared_ptr<Task>>& tasks;
+	Gfx::Texture* in;
+	Gfx::Texture* out;
+
+	void Begin()
+	{
+		tasks.push_back( SrvToUav( out ) );
+	}
+
+	void End()
+	{
+		tasks.push_back( UavToSrv( out ) );
+		std::swap( in, out );
+	}
+};
 
 void BuildTaskSystem( MinimalDXApp* app );

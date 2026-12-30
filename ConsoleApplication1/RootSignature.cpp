@@ -72,7 +72,7 @@ void BuildRootSignature( ComPtr<ID3D12Device> device, Task* task )
 	{
 		// b0
 		descriptorRanges.push_back({});
-		descriptorRanges[descriptorRangeCount].Init(D3D12_DESCRIPTOR_RANGE_TYPE_CBV, constantBuffersCount, 0, 0);
+		descriptorRanges[descriptorRangeCount].Init(D3D12_DESCRIPTOR_RANGE_TYPE_CBV, constantBuffersCount, 0, 0 );
 		
 		rootParameters.push_back({});
 		rootParameters[descriptorRootParamsCount++].InitAsDescriptorTable(1, &descriptorRanges[descriptorRangeCount++] );

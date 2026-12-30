@@ -144,6 +144,7 @@
     <ClCompile Include="Scene.cpp" />
     <ClCompile Include="Task.cpp" />
     <ClCompile Include="TaskSystem.cpp" />
+    <ClCompile Include="Volumetrics.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Camera.h" />
@@ -161,18 +162,22 @@
     <ClInclude Include="RootSignature.h" />
     <ClInclude Include="Scene.h" />
     <ClInclude Include="Settings.h" />
+    <ClInclude Include="ShaderReloader.h" />
     <ClInclude Include="Task.h" />
     <ClInclude Include="TaskSystem.h" />
+    <ClInclude Include="Volumetrics.h" />
     <ClInclude Include="WinInclude.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\README.md" />
     <None Include="..\shaders\CommonBuffers.hlsli" />
     <None Include="..\shaders\Common.hlsli" />
+    <None Include="..\shaders\CommonUtil.hlsli" />
     <None Include="..\shaders\Intersections.hlsl" />
     <None Include="..\shaders\psTriangle.hlsl">
       <FileType>Document</FileType>
     </None>
+    <None Include="..\shaders\VolumetricsUtil.hlsli" />
     <None Include="..\shaders\vsTriangle.hlsl">
       <FileType>Document</FileType>
     </None>
@@ -212,8 +217,43 @@
     <None Include="..\shaders\csCluster.hlsl">
       <FileType>Document</FileType>
     </None>
+    <None Include="..\shaders\csVolumetrics.hlsl">
+      <FileType>Document</FileType>
+    </None>
+    <None Include="..\shaders\psDebugVolumetrics.hlsl">
+      <FileType>Document</FileType>
+    </None>
+    <None Include="..\shaders\csEsm.hlsl">
+      <FileType>Document</FileType>
+    </None>
+    <None Include="..\shaders\csBlur.hlsl">
+      <FileType>Document</FileType>
+    </None>
+    <None Include="packages.config" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\shaders\csAtmosphereRaymarch.hlsl">
+      <FileType>Document</FileType>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\shaders\csVolumetricsComposite.hlsl">
+      <FileType>Document</FileType>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\shaders\csTonemap.hlsl">
+      <FileType>Document</FileType>
+    </None>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
+    <Import Project="..\packages\WinPixEventRuntime.1.0.240308001\build\WinPixEventRuntime.targets" Condition="Exists('..\packages\WinPixEventRuntime.1.0.240308001\build\WinPixEventRuntime.targets')" />
   </ImportGroup>
+  <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
+    <PropertyGroup>
+      <ErrorText>This project references NuGet package(s) that are missing on this computer. Use NuGet Package Restore to download them.  For more information, see http://go.microsoft.com/fwlink/?LinkID=322105. The missing file is {0}.</ErrorText>
+    </PropertyGroup>
+    <Error Condition="!Exists('..\packages\WinPixEventRuntime.1.0.240308001\build\WinPixEventRuntime.targets')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\WinPixEventRuntime.1.0.240308001\build\WinPixEventRuntime.targets'))" />
+  </Target>
 </Project>

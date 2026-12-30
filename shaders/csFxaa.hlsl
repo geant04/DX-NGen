@@ -23,9 +23,9 @@ float GetLinearLuma( float3 linearRGB )
 	// encode luma based on Rec.709 primaries
 	return dot( linearRGB, float3( 0.2126, 0.7152, 0.0722 ) );
 }
-float GetPerceptualLuma( float3 linearRGB )
+float GetPerceptualLuma( float3 perceptualRGB )
 {
-	return sqrt( GetLinearLuma( linearRGB ) );
+	return GetLinearLuma( perceptualRGB );
 }
 
 
@@ -187,10 +187,10 @@ void main( uint3 dtid : SV_DispatchThreadID )
 	FxaaInternal( dtid.xy );
 	
 	uint globalIdx = dtid.x + dtid.y * uint( 1.0f / data.invScreenWidth );
-	if ( globalIdx < data.numPointLights )
+	if ( globalIdx < data.numPointLights && true )
 	{
-		pointLights[globalIdx].worldPosition.x += 0.3f * sin( data.frameNumber * 0.1f + globalIdx );
-		pointLights[globalIdx].worldPosition.y += 0.3f * cos( data.frameNumber * 0.1f + globalIdx );
-		pointLights[globalIdx].worldPosition.z += 0.3f * cos( data.frameNumber * 0.1f + globalIdx );
+		pointLights[globalIdx].worldPosition.x += 0.05f * sin( data.frameNumber * 0.01f + globalIdx );
+		pointLights[globalIdx].worldPosition.y += 0.05f * cos( data.frameNumber * 0.01f + globalIdx );
+		pointLights[globalIdx].worldPosition.z += 0.05f * cos( data.frameNumber * 0.01f + globalIdx );
 	}
 }
