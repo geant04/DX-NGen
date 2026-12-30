@@ -34,6 +34,15 @@ void BuildVolumetrics( MinimalDXApp* app, Gfx::RenderableObject* parent )
 		device, historyVolumetricData, &resources, 
 		FROXEL_X_RESOLUTION, FROXEL_Y_RESOLUTION, FROXEL_Z_RESOLUTION, DXGI_FORMAT_R16G16B16A16_FLOAT, 1 );
 
+	const unsigned int cloudShadowMapResolution = 512;
+	Gfx::Texture* cloudShadowMapEsmTexture = Gfx::AddTexture( &resources );
+	Gfx::CreateRWTexture( 
+		device, cloudShadowMapEsmTexture, &resources, 
+		cloudShadowMapResolution, cloudShadowMapResolution, 1, DXGI_FORMAT_R16_FLOAT, 1 );
+	Gfx::CreateReadTexture( 
+		device, cloudShadowMapEsmTexture, &resources, 
+		cloudShadowMapResolution, cloudShadowMapResolution, 1, DXGI_FORMAT_R16_FLOAT, 1 );
+
 	// Horrible hack to get the screen dimensions that will definitely bite me in the ass later
 	const unsigned int screenWidth = app->windowProperties.mWidth;
 	const unsigned int screenHeight = app->windowProperties.mHeight;
@@ -50,6 +59,7 @@ void BuildVolumetrics( MinimalDXApp* app, Gfx::RenderableObject* parent )
 	volumetricInfo.accumulationTexture = accumulatedVolumetricData;
 	volumetricInfo.historyDensityTexture = historyVolumetricData;
 	volumetricInfo.raymarchedTexture = raymarchedTexture;
+	volumetricInfo.cloudShadowMapEsmTexture = cloudShadowMapEsmTexture;
 
 	XMMATRIX model = XMLoadFloat4x4( &parent->transform.model );
 	volumetricInfo.width = XMVectorGetX( XMVector3Length( model.r[0] ) );
@@ -82,13 +92,53 @@ void BuildVolumetrics( MinimalDXApp* app, Gfx::RenderableObject* parent )
 // (SKIP) 1. First make this task work by populating a texture with dummy noise/cloud density information
 // 2. Implement raymarching task with raymarch beginning at camera near Z. Use dummy density information
 // 3. Implement composite pass properly, but use half-resolution raymarch buffer onto scene. Replace current composite pass
-static void BuildCloudFogMapTasks()
+static void BuildCloudFogMapTasks(
+	MinimalDXApp* app, 
+	Gfx::Buffer* cameraDataBuffer, 
+	Gfx::Texture* depthTexture,
+	Gfx::Texture* esmShadowMap, 
+	Gfx::Sampler* bilinearSampler )
 {
 	// Stub
 
 	// The purpose of this function is to populate dedicated fog/cloud maps as separate textures
 	// These will be used accordingly in raymarching and froxel-volume passes. It is unknown, at least for now, if these will be dynamic.
 	// We'll have to just bite the ALU cost for now when we run it every frame. I am OK with that
+	Pass& volumetricPass = app->scene.transparentPass;
+	Gfx::RenderableObject* testFroxel = nullptr; 
+	
+	if ( volumetricPass.objects.empty() )
+	{
+		return;
+	}
+
+	testFroxel = volumetricPass.objects[0];
+	Gfx::VolumetricInfo& volumetricInfo = testFroxel->volumetricInfo;
+
+	MAKE_TASK( ComputeTask, buildCloudShadowMapEsm );
+	{
+		buildCloudShadowMapEsm->constantBuffers.push_back( cameraDataBuffer );
+		buildCloudShadowMapEsm->readTextures.push_back( depthTexture );
+		buildCloudShadowMapEsm->readTextures.push_back( esmShadowMap );
+		buildCloudShadowMapEsm->staticSamplers.push_back( bilinearSampler );
+		buildCloudShadowMapEsm->readWriteTextures.push_back( volumetricInfo.raymarchedTexture );
+		buildCloudShadowMapEsm->readWriteTextures.push_back( volumetricInfo.cloudShadowMapEsmTexture );
+
+		buildCloudShadowMapEsm->initResources.csAssetName = "csAtmosphereRaymarch.hlsl";
+		buildCloudShadowMapEsm->initResources.entryPoint = "cs_build_raymarch_shadowmap";
+		buildCloudShadowMapEsm->initResources.dispatchWidth = ( volumetricInfo.cloudShadowMapEsmTexture->width + 7 ) / 8;
+		buildCloudShadowMapEsm->initResources.dispatchHeight = ( volumetricInfo.cloudShadowMapEsmTexture->height + 7 ) / 8;
+		buildCloudShadowMapEsm->initResources.dispatchDepth = 1;
+	}
+	
+	if ( !Gfx::CreateComputeTask( app, buildCloudShadowMapEsm.get() ) )
+	{
+		return;
+	}
+
+	app->tasks.push_back( SrvToUav( volumetricInfo.cloudShadowMapEsmTexture ) );
+	app->tasks.push_back( buildCloudShadowMapEsm );
+	app->tasks.push_back( UavToSrv( volumetricInfo.cloudShadowMapEsmTexture ) );
 
 	return;
 }
@@ -97,6 +147,7 @@ static void BuildRaymarchingTasks(
 	MinimalDXApp* app, 
 	Gfx::Buffer* cameraDataBuffer, 
 	Gfx::Texture* depthTexture,
+	Gfx::Texture* esmShadowMap, 
 	Gfx::Sampler* bilinearSampler )
 {
 	// Stub
@@ -120,6 +171,9 @@ static void BuildRaymarchingTasks(
 	{
 		raymarchScene->constantBuffers.push_back( cameraDataBuffer );
 		raymarchScene->readTextures.push_back( depthTexture );
+		raymarchScene->readTextures.push_back( esmShadowMap );
+		raymarchScene->readTextures.push_back( volumetricInfo.cloudShadowMapEsmTexture );
+		raymarchScene->staticSamplers.push_back( bilinearSampler );
 		raymarchScene->readWriteTextures.push_back( volumetricInfo.raymarchedTexture );
 
 		raymarchScene->initResources.csAssetName = "csAtmosphereRaymarch.hlsl";
@@ -162,9 +216,9 @@ static void BuildFroxelVolumeTasks(
 	{
 		gatherVolumetricDensity->constantBuffers.push_back( cameraDataBuffer );
 		gatherVolumetricDensity->readBuffers.push_back( testFroxel->volumetricInfo.gpuDataBuffer ); // VolumetricData buffer
-		// gatherVolumetricDensity->readBuffers.push_back( pointLights );
 		gatherVolumetricDensity->readWriteTextures.push_back( testFroxel->volumetricInfo.densityTexture );
 		gatherVolumetricDensity->readTextures.push_back( esmShadowMap );
+		gatherVolumetricDensity->readTextures.push_back( testFroxel->volumetricInfo.cloudShadowMapEsmTexture );
 		gatherVolumetricDensity->readTextures.push_back( testFroxel->volumetricInfo.historyDensityTexture );
 		gatherVolumetricDensity->staticSamplers.push_back( bilinearSampler );
 
@@ -218,9 +272,9 @@ void BuildVolumetricsTasks(
 	Gfx::Sampler* bilinearSampler
 )
 {
-	BuildCloudFogMapTasks();
+	BuildCloudFogMapTasks( app, cameraDataBuffer, depthTexture, esmShadowMap, bilinearSampler );
 	BuildFroxelVolumeTasks( app, cameraDataBuffer, pointLights, esmShadowMap, bilinearSampler );
-	BuildRaymarchingTasks( app, cameraDataBuffer, depthTexture, bilinearSampler );
+	BuildRaymarchingTasks( app, cameraDataBuffer, depthTexture, esmShadowMap, bilinearSampler );
 
 	return;
 }

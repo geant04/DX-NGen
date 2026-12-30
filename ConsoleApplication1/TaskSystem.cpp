@@ -11,7 +11,7 @@
 const bool testIndirectDraw = true;
 const bool disableSky = false;
 const bool disableShadows = false;
-const bool drawVolumetrics = true;
+const bool drawVolumetrics = false;
 const bool enableFXAA = true;
 const bool enableTonemap = true;
 const bool enableDebugView = false;

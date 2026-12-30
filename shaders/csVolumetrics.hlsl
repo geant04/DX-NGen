@@ -5,7 +5,8 @@
 StructuredBuffer<VolumetricData> volumetrics : register( t0, space1 );
 StructuredBuffer<PointLight> lights : register( t1, space1 );
 Texture2D<float> esmShadowMap : register( t0, space0 );
-Texture3D<float4> historyFroxelData : register( t1, space0 );
+Texture2D<float> cloudEsmShadowMap : register( t1, space0 );
+Texture3D<float4> historyFroxelData : register( t2, space0 );
 SamplerState bilinearSampler : register( s0 );
 
 RWTexture3D<float4> froxelData : register( u0, space0 );
@@ -30,12 +31,15 @@ float4 GetDensity( in ClusterBBOX froxel, in VolumetricData volumetric, float3 j
 	float3 froxelWorldCenter = mul( data.viewInverse, float4( froxelCenter, 1.0f ) ).xyz;
 	
 	float sliceThickness = froxel.max.z - froxel.min.z;
-	float density = GetVolumeFogDensity( froxelWorldCenter ) * sliceThickness;
+	float nearFade = smoothstep( 0.0001f, VOLUME_FAR_Z * 0.75f, froxelCenter.z );
+	float density = GetVolumeFogDensity( froxelWorldCenter ) * nearFade;
 	
 	float3 outColor = 0.0f;
 	
 	// ESM shadow sample
 	float visibility = GetVolumetricFogVisibility( froxelWorldCenter, data.lightViewProj, esmShadowMap, bilinearSampler );
+	visibility *= GetCloudVisibility( froxelWorldCenter, data.lightViewProj, cloudEsmShadowMap, bilinearSampler );
+	
 	float3 viewDir = normalize( froxelWorldCenter - data.cameraPosition.xyz );
 	float3 inScattering = GetGlobalInScattering( froxelWorldCenter, -viewDir, 
 		normalize( data.sunDirection ), density, visibility );
@@ -126,7 +130,7 @@ float3 GetPointLightInScattering( uint3 pos )
 		float phaseCos = dot( normalize( lightToFroxel ), -viewDir );
 		float pointPhase = HenyeyGreensteinPhase( phaseCos, 0.30f );
 		
-		const float fogBoost = 200.0f;
+		const float fogBoost = 50.0f;
 		
 		inScattering.rgb += ( fogBoost * pointPhase * GetPointLightIrradiance( light, worldPosition, softness ) );
 	}

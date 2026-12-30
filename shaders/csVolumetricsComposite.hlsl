@@ -17,6 +17,9 @@ cbuffer CameraConstants : register(b0)
 #define CS_VOLUMETRIC_COMPOSITE_WIDTH 8
 #define CS_VOLUMETRIC_COMPOSITE_HEIGHT 8
 
+#define DEBUG_RAYMARCHER_AREA 1
+#define DEBUG_FROXEL_AREA 1
+
 [numthreads( CS_VOLUMETRIC_COMPOSITE_WIDTH, CS_VOLUMETRIC_COMPOSITE_HEIGHT, 1 )]
 void main( uint3 dtid : SV_DispatchThreadID )
 {
@@ -36,6 +39,14 @@ void main( uint3 dtid : SV_DispatchThreadID )
 	float4 accumulatedRaymarchDensity = accumulatedRaymarchTexture.SampleLevel( bilinearSampler, uv, 0.0f );
 	float3 raymarchInScattering = accumulatedRaymarchDensity.rgb;
 	float raymarchTransmittance = accumulatedRaymarchDensity.a;	
+	
+#if DEBUG_RAYMARCHER_AREA
+	raymarchInScattering *= 0.85; // float3( 0.0f, 0.0f, 0.0f );
+#endif
+	
+#if DEBUG_FROXEL_AREA
+	inScattering *= 0.90f;
+#endif
 	
 	float3 sceneColor = inputTexture[screenPos].rgb;
 	float3 outColor = sceneColor;

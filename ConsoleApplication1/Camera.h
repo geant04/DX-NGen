@@ -7,6 +7,8 @@ struct CameraConstants {
 	XMFLOAT4X4 viewProjInverse;
 	XMFLOAT4X4 prevViewProj;
 	XMFLOAT4X4 lightViewProj;
+	XMFLOAT4X4 lightProjInverse;
+	XMFLOAT4X4 lightViewInverse;
 	XMFLOAT4X4 projInverse;
 	XMFLOAT4X4 view;
 	XMFLOAT4X4 viewInverse;

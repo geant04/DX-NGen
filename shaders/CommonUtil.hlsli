@@ -6,7 +6,7 @@
 #define FAR_Z 1000.0f
 #define NEAR_Z 0.1f
 
-#define VOLUME_FAR_Z 60.0f
+#define VOLUME_FAR_Z 50.0f
 #define VOLUME_NEAR_Z 0.2f
 
 #define RAYMARCH_MAX_Z 600.0f

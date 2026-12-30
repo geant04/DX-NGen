@@ -13,6 +13,8 @@
 #define GLOBAL_FOG_BOUNDS_X 50.0f
 #define GLOBAL_FOG_BOUNDS_Z 50.0f
 
+#define GLOBAL_CLOUD_ESM_EXPONENT 4.0f
+
 static const float3 globalSunColor = float3( 1.0f, 0.95f, 0.85f ) * 10.0f;
 static const float3 globalSunAmbient = float3( 0.25f, 0.3f, 0.4f ) * 0.65f;
 
@@ -30,10 +32,10 @@ float GetVolumeFogDensity( float3 worldPosition )
 	adHocData.scaleDims = float3( GLOBAL_FOG_BOUNDS_X, GLOBAL_FOG_HEIGHT, GLOBAL_FOG_BOUNDS_Z );
 	
 	float fogThickness = 1.0f;
-	const float volumeDensity = 0.35f;
+	const float volumeDensity = 0.075f;
 	
 	const float fogBaseHeight = 0.0f;	// height where fog is at full density
-	const float heightFalloff = 0.5f;	// higher = fog hugs the ground tighter
+	const float heightFalloff = 0.06f;	// higher = fog hugs the ground tighter
 	float heightFactor = exp( -heightFalloff * max( worldPosition.y - fogBaseHeight, 0.0f ) );
 	
 	return fogThickness * heightFactor * volumeDensity; // fogThickness * VolumeDensity( worldPosition, adHocData ) * heightFactor;
@@ -119,7 +121,6 @@ float GetGlobalDensity( float3 worldPosition )
 	return cloudDensity + fogDensity;
 }
 
-
 // cosTheta being that of the viewDirection and the sunDirection
 float RockstarPhaseFunction( float g, float cosTheta, float sampleExtinction )
 {
@@ -148,7 +149,7 @@ float RockstarPhaseFunction( float g, float cosTheta, float sampleExtinction )
 	return phaseOutput;
 }
 
-float CloudRaymarchVisibility( float3 worldPosition, float3 dirToSun )
+float CloudRaymarchVisibility( float3 worldPosition, float3 dirToSun ) // remove this? unused code
 {
 	float visibility = 0.0f;
 	float arbitraryDistance = 1.0f;
@@ -198,11 +199,37 @@ float3 GetVolumetricFogVisibility( float3 worldPosition, float4x4 lightViewProj,
 	float4 ndcLightPosition = ( lightDepthPosition ) / lightDepthPosition.w;
 	
 	const float2 lightUV = float2( 0.5f, -0.5f ) * ndcLightPosition.xy + float2( 0.5f, 0.5f );
-	const float occluder = esmShadowMap.SampleLevel( bilinearSampler, lightUV, 0.0f );
-	const float receiver = exp( ndcLightPosition.z * ESM_EXPONENT );
-
+	float visibility = 1.0f;
+	
+	if ( all( lightUV >= 0.0f ) && all( lightUV <= 1.0f ) )
+	{
+		const float occluder = esmShadowMap.SampleLevel( bilinearSampler, lightUV, 0.0f );
+		const float receiver = exp( ndcLightPosition.z * ESM_EXPONENT );
+		
+		visibility = saturate( occluder / receiver );
+	}
+	
 	// Returns a shadow value
-	return saturate( occluder / receiver );
+	return visibility;
+}
+
+float GetCloudVisibility( float3 samplePos, float4x4 lightViewProj, Texture2D<float> cloudEsmShadowMap, SamplerState bilinearSampler )
+{
+	float cloudShadowVisibility = 1.0f;
+	
+	float4 clipPosition = mul( lightViewProj, float4( samplePos, 1.0f ) );
+	float2 uv = float2( 0.5f, -0.5f ) * clipPosition.xy + 0.5f;
+			
+	if ( all( uv >= 0.0f ) && all( uv <= 1.0f ) )
+	{
+		float occluder = cloudEsmShadowMap.SampleLevel( bilinearSampler, uv, 0.0f );
+		float receiver = clipPosition.z * ( 150.0f - 0.1f ) + 300.0f;
+
+		const float sharpness = 0.1f;
+		cloudShadowVisibility = saturate( exp( -sharpness * ( receiver - occluder ) ) );
+	}
+			
+	return cloudShadowVisibility;
 }
 
 float3 GetGlobalInScattering( float3 worldPosition, float3 viewDir, float3 dirToSun, float3 sampleExtinction, float temporaryVisibilityValue )
@@ -228,8 +255,8 @@ float3 GetGlobalInScattering( float3 worldPosition, float3 viewDir, float3 dirTo
 	float fogVisibility = temporaryVisibilityValue;
 	float cloudVisibility = 1.0f;
 	
-	float fogInScattering = phaseFog * fogVisibility * sunRadiance;
-	float cloudInScattering = phaseCloud * cloudVisibility * sunRadiance;
+	float3 fogInScattering = phaseFog * fogVisibility * sunRadiance;
+	float3 cloudInScattering = phaseCloud * cloudVisibility * sunRadiance;
 	
 	// separate ambient lighting functions for raymarch and froxel
 	

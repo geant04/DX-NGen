@@ -294,6 +294,8 @@ void MinimalDXApp::InitializeDX( const GlobalSettings& settings )
 		);
 
 		shadowCameraData.viewProj = view * projection;
+		shadowCameraData.view = view;
+		shadowCameraData.proj = projection;
 
 		PrepareScene( this );
 	}
@@ -521,11 +523,15 @@ void MinimalDXApp::Render()
 					const XMMATRIX viewProjInverse = ( XMMatrixInverse( nullptr, viewProj ) );
 					const XMMATRIX projInverse = XMMatrixInverse( nullptr, camera->proj );
 					const XMMATRIX viewInverse = XMMatrixInverse( nullptr, camera->view );
+					const XMMATRIX lightProjInverse = XMMatrixInverse( nullptr, shadowCameraData.proj );
+					const XMMATRIX lightViewInverse = XMMatrixInverse( nullptr, shadowCameraData.view );
 
 					XMStoreFloat4x4( &cb->modelViewProj, modelViewProj );
 					XMStoreFloat4x4( &cb->prevViewProj, camera->prevViewProj );
 					XMStoreFloat4x4( &cb->viewProjInverse, viewProjInverse );
 					XMStoreFloat4x4( &cb->lightViewProj, lightModelViewProj );
+					XMStoreFloat4x4( &cb->lightProjInverse, lightProjInverse );
+					XMStoreFloat4x4( &cb->lightViewInverse, lightViewInverse );
 					XMStoreFloat4x4( &cb->projInverse, projInverse );
 					XMStoreFloat4x4( &cb->view, camera->view );
 					XMStoreFloat4x4( &cb->viewInverse, viewInverse );

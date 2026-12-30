@@ -25,7 +25,7 @@ float GetPerceptualLuma( float3 linearRGB )
 
 float3 ACESNarkowicz( float3 linearRGB )
 {
-	const float exposure = 0.8f;
+	const float exposure = 0.5f;
 	
 	const float3 x = linearRGB * exposure;
 	

@@ -145,6 +145,7 @@ namespace Gfx
 		Gfx::Texture* historyDensityTexture;
 		Gfx::Texture* accumulationTexture;
 		Gfx::Texture* raymarchedTexture;
+		Gfx::Texture* cloudShadowMapEsmTexture;
 		Gfx::Buffer* gpuDataBuffer; // in the future, it would make sense to have a global volumetrics buffer
 	};
 
