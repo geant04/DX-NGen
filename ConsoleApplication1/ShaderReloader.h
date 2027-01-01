@@ -15,6 +15,8 @@ inline void ReloadShaders( ComPtr<ID3D12Device>& device, std::vector<std::shared
 		bool isDraw = task->getType() == Draw;
 		bool isCompute = task->getType() == Compute;
 
+		// Technically barriers don't have pipelines, but I want to enforce this check here to
+		// be more explicit as to when pipelines change across all tasks?
 		if ( !isDraw && !isCompute )
 		{
 			continue;
@@ -23,19 +25,7 @@ inline void ReloadShaders( ComPtr<ID3D12Device>& device, std::vector<std::shared
 		ComPtr<ID3D12PipelineState> prevPso = task->pipelineState;
 		task->pipelineState = nullptr;
 
-		if ( isDraw )
-		{
-			Gfx::CreatePSO( device, std::dynamic_pointer_cast<DrawTask>( task ).get() );
-		}
-		else
-		{
-			auto computeTask = std::dynamic_pointer_cast<ComputeTask>( task ).get();
-
-			Gfx::CreateComputePSO( device, computeTask->rootSignature, computeTask->pipelineState, 
-				computeTask->initResources.csAssetName, computeTask->initResources.entryPoint );
-		}
-
-		if ( !task->pipelineState )
+		if ( !task->RebuildPSO( device ) )
 		{
 			task->pipelineState = prevPso;
 			std::cout << "[ERROR]: Shader Reload failed, returned to previous PSO" << std::endl;

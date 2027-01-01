@@ -1,4 +1,53 @@
-﻿  TaskSystem.cpp
+﻿  MinimalDXApp.cpp
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\MinimalDXApp.cpp(330,23): warning C4244: '=': conversion from 'float' to 'int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\MinimalDXApp.cpp(503,56): warning C4267: '=': conversion from 'size_t' to 'uint32_t', possible loss of data
+  Pipeline.cpp
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Pipeline.cpp(14,65): warning C4267: 'initializing': conversion from 'size_t' to 'uint32_t', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Pipeline.cpp(14,35): warning C4267: 'initializing': conversion from 'size_t' to 'const uint32_t', possible loss of data
+  RenderBackend.cpp
+  RootSignature.cpp
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RootSignature.cpp(27,24): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RootSignature.cpp(28,29): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RootSignature.cpp(29,27): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RootSignature.cpp(30,23): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RootSignature.cpp(31,24): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RootSignature.cpp(32,26): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+  Scene.cpp
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Scene.cpp(266,55): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Scene.cpp(266,35): warning C4267: 'initializing': conversion from 'size_t' to 'const unsigned int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RenderBackend.h(100,35): warning C4267: '=': conversion from 'size_t' to 'UINT', possible loss of data
+  (compiling source file 'Scene.cpp')
+      C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RenderBackend.h(100,35):
+      the template instantiation context (the oldest one first) is
+          C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Scene.cpp(251,7):
+          see reference to function template instantiation 'void Gfx::UploadBuffer<IndirectCommand>(MinimalDXApp *,Gfx::Buffer *,std::vector<IndirectCommand,std::allocator<IndirectCommand>> *,D3D12_RESOURCE_STATES,D3D12_RESOURCE_FLAGS)' being compiled
+  
+  Task.cpp
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Task.cpp(72,70): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Task.cpp(72,44): warning C4267: 'initializing': conversion from 'size_t' to 'const unsigned int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Task.cpp(73,65): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Task.cpp(73,45): warning C4267: 'initializing': conversion from 'size_t' to 'const unsigned int', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Task.cpp(147,23): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+  TaskSystem.cpp
 C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\TaskSystem.cpp(182,27): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
 C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\TaskSystem.cpp(234,29): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+  Volumetrics.cpp
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Volumetrics.cpp(65,37): warning C4244: '=': conversion from 'float' to 'uint32_t', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Volumetrics.cpp(66,38): warning C4244: '=': conversion from 'float' to 'uint32_t', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Volumetrics.cpp(67,37): warning C4244: '=': conversion from 'float' to 'uint32_t', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Volumetrics.cpp(73,73): warning C4244: 'argument': conversion from 'uint32_t' to 'float', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Volumetrics.cpp(73,50): warning C4244: 'argument': conversion from 'uint32_t' to 'float', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Volumetrics.cpp(73,28): warning C4244: 'argument': conversion from 'uint32_t' to 'float', possible loss of data
+C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RenderBackend.h(100,35): warning C4267: '=': conversion from 'size_t' to 'UINT', possible loss of data
+  (compiling source file 'Volumetrics.cpp')
+      C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\RenderBackend.h(100,35):
+      the template instantiation context (the oldest one first) is
+          C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\ConsoleApplication1\Volumetrics.cpp(80,7):
+          see reference to function template instantiation 'void Gfx::UploadBuffer<T>(MinimalDXApp *,Gfx::Buffer *,std::vector<T,std::allocator<T>> *,D3D12_RESOURCE_STATES,D3D12_RESOURCE_FLAGS)' being compiled
+          with
+          [
+              T=Gfx::VolumetricGpuData
+          ]
+  
+  Generating Code...
   ConsoleApplication1.vcxproj -> C:\Users\ge010\OneDrive\Documents\VSprojects\DirectProject\x64\Debug\ConsoleApplication1.exe
