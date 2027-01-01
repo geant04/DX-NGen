@@ -142,11 +142,13 @@
     <ClCompile Include="ResourceManager.cpp" />
     <ClCompile Include="RootSignature.cpp" />
     <ClCompile Include="Scene.cpp" />
+    <ClCompile Include="Shadows.cpp" />
     <ClCompile Include="Task.cpp" />
     <ClCompile Include="TaskSystem.cpp" />
     <ClCompile Include="Volumetrics.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\libraries\cgltf.h" />
     <ClInclude Include="Camera.h" />
     <ClInclude Include="CustomOptional.h" />
     <ClInclude Include="d3dx12.h" />
@@ -163,6 +165,7 @@
     <ClInclude Include="Scene.h" />
     <ClInclude Include="Settings.h" />
     <ClInclude Include="ShaderReloader.h" />
+    <ClInclude Include="Shadows.h" />
     <ClInclude Include="Task.h" />
     <ClInclude Include="TaskSystem.h" />
     <ClInclude Include="Volumetrics.h" />

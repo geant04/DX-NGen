@@ -1,109 +1,72 @@
 #include "Task.h"
 #include <iostream>
 
-void DrawTask::execute(
-	ComPtr<ID3D12GraphicsCommandList> commandList, 
-	ComPtr<ID3D12CommandAllocator> commandAllocator,
-    Gfx::Resources *resources
-)
+
+void DrawTask::BindPipeline( ID3D12GraphicsCommandList* cmd )
 {
 	// Bind the root signature and PSO before binding any descriptor tables against them
-	commandList->SetGraphicsRootSignature( rootSignature.Get() );
-	commandList->SetPipelineState( pipelineState.Get() );
+	cmd->SetGraphicsRootSignature( rootSignature.Get() );
+	cmd->SetPipelineState( pipelineState.Get() );
 
-	for ( Gfx::Buffer* buffer : constantBuffers )
-	{
-		if ( buffer->isDynamic )
+	// First time lambda... so excited...
+	auto uploadBuffer { []( std::vector<Gfx::Buffer*>& buffers ) 
 		{
-			memcpy( buffer->mappedBufferData, buffer->cpuBufferData, buffer->cpuDataSize );
+			for ( Gfx::Buffer* buffer : buffers )
+			{
+				if ( buffer->isDynamic )
+				{
+					memcpy( buffer->mappedBufferData, buffer->cpuBufferData, buffer->cpuDataSize );
+				}
+			}
 		}
+	};
+
+	uploadBuffer( constantBuffers );
+	uploadBuffer( readBuffers );
+	uploadBuffer( writeBuffers );
+
+	if ( descriptorHeap == nullptr || descriptorHeap->descriptorHeapPtr == nullptr )
+	{
+		return;
 	}
 
-	for ( Gfx::Buffer* buffer : readBuffers )
-	{
-		if ( buffer->isDynamic )
+	int bindingSlot = 0;
+	auto bind { [&]( PreparedDescriptorTable& table )
 		{
-			memcpy( buffer->mappedBufferData, buffer->cpuBufferData, buffer->cpuDataSize );
+			if ( table.descriptorCount > 0 )
+			{
+				cmd->SetGraphicsRootDescriptorTable( bindingSlot++, table.gpuHandle );
+			}
 		}
-	}
+	};
 
-	for ( Gfx::Buffer* buffer : writeBuffers )
-	{
-		if ( buffer->isDynamic )
-		{
-			memcpy( buffer->mappedBufferData, buffer->cpuBufferData, buffer->cpuDataSize );
-		}
-	}
+	bind( bindings.readTextures );
+	bind( bindings.readBuffers );
+	bind( bindings.readWriteTextures );
+	bind( bindings.writeBuffers );
+	bind( bindings.constantBuffers );
+}
 
-	if ( descriptorHeap != nullptr && descriptorHeap->descriptorHeapPtr != nullptr )
-	{
-		int bindingSlot = 0;
-		if ( bindings.readTextures.descriptorCount > 0 )
-		{
-			commandList->SetGraphicsRootDescriptorTable( bindingSlot++, bindings.readTextures.gpuHandle );
-		}
-		if ( bindings.readBuffers.descriptorCount > 0 )
-		{
-			commandList->SetGraphicsRootDescriptorTable( bindingSlot++, bindings.readBuffers.gpuHandle );
-		}
-		if ( bindings.readWriteTextures.descriptorCount > 0 )
-		{
-			commandList->SetGraphicsRootDescriptorTable( bindingSlot++, bindings.readWriteTextures.gpuHandle );
-		}
-		if ( bindings.writeBuffers.descriptorCount > 0 )
-		{
-			commandList->SetGraphicsRootDescriptorTable( bindingSlot++, bindings.writeBuffers.gpuHandle );
-		}
-		if ( bindings.constantBuffers.descriptorCount > 0 )
-		{
-			commandList->SetGraphicsRootDescriptorTable( bindingSlot++, bindings.constantBuffers.gpuHandle );
-		}
-	}
-
+bool DrawTask::SetOutputs( ID3D12GraphicsCommandList* cmd, Gfx::Resources* resources )
+{
 	if ( ( renderTargetHandles.empty() && !outputToBackBuffer ) && !depthStencilTarget )
-    {
+	{
 		std::cout << "ERROR: empty render and depth targets!" << std::endl;
-		return;
+		return false;
 	}
 
-	// Set viewport and scissor rect
-	const unsigned int numRenderTargetHandles = renderTargetHandles.size();
-	const unsigned int numRenderTargetTextures = renderTargets.size();
-	
-	if ( numRenderTargetHandles != numRenderTargetTextures )
+	if ( renderTargetHandles.size() != renderTargets.size() )
 	{
-		std::cout << "ERROR: mismatch numRenderTargetHandles and numRenderTargetTexture!";
-		return;
-	}
-
-	std::vector<D3D12_VIEWPORT> viewports( numRenderTargetTextures );
-	std::vector<D3D12_RECT> scissorRects( numRenderTargetTextures );
-
-	for ( unsigned int i = 0; i < numRenderTargetTextures; i++ )
-	{
-		Gfx::RenderTarget* renderTarget = renderTargets[i];
-
-		viewports[i] = { 0.0f, 0.0f, static_cast<float>( renderTarget->viewportWidth ), static_cast<float>( renderTarget->viewportHeight ), 0.0f, 1.0f };
-		scissorRects[i] = { 0, 0, renderTarget->scissorWidth, renderTarget->scissorHeight };
-	}
-
-	if ( numRenderTargetTextures == 0 )
-	{
-		D3D12_VIEWPORT viewport = { 0.0f, 0.0f, static_cast<float>( viewportWidth ), static_cast<float>( viewportHeight ), 0.0f, 1.0f };
-		D3D12_RECT scissorRect = { 0, 0, static_cast<LONG>( viewportWidth ), static_cast<LONG>( viewportHeight ) };
-
-		commandList->RSSetViewports( 1, &viewport );
-		commandList->RSSetScissorRects( 1, &scissorRect );
-	}
-	else
-	{
-		commandList->RSSetViewports( numRenderTargetTextures, &viewports[0] );
-		commandList->RSSetScissorRects( numRenderTargetTextures, &scissorRects[0] );
+		std::cout << "ERROR: mismatch numRenderTargetHandles and numRenderTargetTextures!" << std::endl;
+		return false;
 	}
 
 	D3D12_CPU_DESCRIPTOR_HANDLE swapChainHandle = resources->GetCpuHandle( resources->swapChainOutputTexture->rtv, Gfx::RTV_HEAP );
-	D3D12_CPU_DESCRIPTOR_HANDLE* rtvHandlePtr = ( numRenderTargetTextures > 0 ) ? &renderTargetHandles[0] : nullptr;
+
+	D3D12_CPU_DESCRIPTOR_HANDLE* rtvHandlePtr = ( renderTargetHandles.size() > 0 ) ? &renderTargetHandles[0] : nullptr;
+	
 	rtvHandlePtr = outputToBackBuffer ? &swapChainHandle : rtvHandlePtr;
+	
 	D3D12_CPU_DESCRIPTOR_HANDLE* depthStencilHandlePtr = nullptr;
 
 	if ( clearRenderTarget )
@@ -111,13 +74,13 @@ void DrawTask::execute(
 		FLOAT clearColor[] = { 0.0f, 0.0f, 0.0f, 0.0f };
 		if ( outputToBackBuffer )
 		{
-			commandList->ClearRenderTargetView( *rtvHandlePtr, clearColor, 0, nullptr);
+			cmd->ClearRenderTargetView( *rtvHandlePtr, clearColor, 0, nullptr);
 		}
 		else
 		{
 			for ( D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle : renderTargetHandles )
 			{
-				commandList->ClearRenderTargetView( rtvHandle, clearColor, 0, nullptr);
+				cmd->ClearRenderTargetView( rtvHandle, clearColor, 0, nullptr);
 			}
 		}
 	}
@@ -138,8 +101,7 @@ void DrawTask::execute(
 			clearFlags = D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL;
 		}
 
-		commandList->ClearDepthStencilView( 
-			depthStencilHandle, clearFlags, depthClear, stencilClear, 0, nullptr );
+		cmd->ClearDepthStencilView( depthStencilHandle, clearFlags, depthClear, stencilClear, 0, nullptr );
 	}
 
 	int numRenderTargets = renderTargetHandles.size();
@@ -149,14 +111,42 @@ void DrawTask::execute(
 		numRenderTargets = 1;
 	}
 
-	commandList->OMSetRenderTargets( numRenderTargets, rtvHandlePtr, FALSE, depthStencilHandlePtr );
+	cmd->OMSetRenderTargets( numRenderTargets, rtvHandlePtr, FALSE, depthStencilHandlePtr );
+
+	return true;
+}
+
+void DrawTask::SetViewPorts( ID3D12GraphicsCommandList* cmd )
+{
+	std::vector<D3D12_VIEWPORT> viewports;
+	std::vector<D3D12_RECT> scissorRects;
+
+	for ( unsigned int i = 0; i < renderTargets.size(); i++ )
+	{
+		Gfx::RenderTarget* renderTarget = renderTargets[i];
+
+		viewports.push_back( { 0.0f, 0.0f, static_cast<float>( renderTarget->viewportWidth ), static_cast<float>( renderTarget->viewportHeight ), 0.0f, 1.0f } );
+		scissorRects.push_back( { 0, 0, renderTarget->scissorWidth, renderTarget->scissorHeight } );
+	}
+
+	if ( renderTargets.empty() )
+	{
+		viewports.push_back( { 0.0f, 0.0f, static_cast<float>( viewportWidth ), static_cast<float>( viewportHeight ), 0.0f, 1.0f } );
+		scissorRects.push_back( { 0, 0, static_cast<LONG>( viewportWidth ), static_cast<LONG>( viewportHeight ) } );
+	}
+
+	cmd->RSSetViewports( static_cast<UINT>( viewports.size() ), &viewports[0] );
+	cmd->RSSetScissorRects( static_cast<UINT>( scissorRects.size() ), &scissorRects[0] );
+}
+
+void DrawTask::IssueDraws( ID3D12GraphicsCommandList* cmd )
+{
+	cmd->IASetPrimitiveTopology( D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST );
+	cmd->IASetVertexBuffers( 0, 1, &vertexBufferView );
 
 	if ( pass )
 	{
-		commandList->IASetPrimitiveTopology( D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST );
-		commandList->IASetVertexBuffers( 0, 1, &vertexBufferView );
-
-		commandList->ExecuteIndirect( 
+		cmd->ExecuteIndirect( 
 			pass->commandSignature.Get(),
 			pass->batchCount,
 			pass->indirectCommandBuffer->resource.Get(), 
@@ -166,12 +156,32 @@ void DrawTask::execute(
 	}
 	else
 	{
-		// Bind vertex buffer and draw
-		// std::cout << "draw: " << drawTaskID << std::endl;
-		commandList->IASetPrimitiveTopology( D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST );
-		commandList->IASetVertexBuffers( 0, 1, &vertexBufferView );
-		commandList->DrawInstanced( model->mesh->vertexCount, 1, 0, 0 );
+		cmd->DrawInstanced( model->mesh->vertexCount, 1, 0, 0 );
 	}
+}
+
+void DrawTask::execute(
+	ComPtr<ID3D12GraphicsCommandList> commandList, 
+	ComPtr<ID3D12CommandAllocator> commandAllocator,
+    Gfx::Resources *resources
+)
+{
+	BindPipeline( commandList.Get() );
+	SetViewPorts( commandList.Get() );
+	if ( !SetOutputs( commandList.Get(), resources ) )
+	{
+		return;
+	}
+	IssueDraws( commandList.Get() );
+}
+
+void MultiViewDrawTask::execute(
+		ComPtr<ID3D12GraphicsCommandList> commandList, 
+		ComPtr<ID3D12CommandAllocator> commandAllocator,
+		Gfx::Resources *resources
+)
+{
+
 }
 
 bool DrawTask::BindRenderTargets( std::vector<Gfx::RenderTarget*> renderTargets, Gfx::Texture* depthStencilTarget, Gfx::Resources* resources )

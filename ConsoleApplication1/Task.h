@@ -71,6 +71,12 @@ struct InitResources
 	const char* pixelShaderName;
 };
 
+protected:
+	void BindPipeline( ID3D12GraphicsCommandList* cmd );
+	bool SetOutputs( ID3D12GraphicsCommandList* cmd, Gfx::Resources* resources );
+	void SetViewPorts( ID3D12GraphicsCommandList* cmd );
+	void IssueDraws( ID3D12GraphicsCommandList* cmd );
+
 public:
 	// We're going to move this vertexBuffer stuff somewhere else so that we can process geometry draws a lot more easily
 	// GPU RESOURCES
@@ -120,7 +126,27 @@ public:
 
 	unsigned int drawTaskID = 0;
 
+	uint32_t rootConstantsSlot = 0;
+
 	virtual TaskType getType() const override { return Draw; }
+};
+
+struct DrawView
+{
+	D3D12_VIEWPORT viewport;
+	D3D12_RECT scissor;
+	XMFLOAT4X4 viewProj;
+};
+
+class MultiViewDrawTask : public DrawTask
+{
+	std::vector<DrawView> views = {};
+
+	void execute(
+		ComPtr<ID3D12GraphicsCommandList> commandList, 
+		ComPtr<ID3D12CommandAllocator> commandAllocator,
+		Gfx::Resources *resources
+	) override;
 };
 
 class ComputeTask : public Task
